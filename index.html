@@ -1,0 +1,5061 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小叶 AI 系统 - 交互式微课平台</title>
+    <!-- DOCX解析库 -->
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    <!-- ECharts图表库 -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        /* ========== 全局样式 ========== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'Segoe UI', Arial, sans-serif;
+            background: url('背景图.png') no-repeat center center fixed;
+            background-size: cover;
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        .system-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: rgba(220, 220, 220, 0.5);
+            border-radius: 24px;
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.25);
+            padding: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .system-header {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .system-header h1 {
+            color: #1a4d0f;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .system-header .subtitle {
+            color: #555;
+            font-size: 16px;
+        }
+
+        /* ========== 主视频区域 ========== */
+        .video-section {
+            position: relative;
+            width: 100%;
+            margin-bottom: 25px;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            padding-bottom: 56.25%; /* 16:9 比例 */
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        #mainVideo {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        /* 隐藏视频自带的控制条 */
+        #mainVideo::-webkit-media-controls {
+            display: none !important;
+        }
+        #mainVideo::-webkit-media-controls-enclosure {
+            display: none !important;
+        }
+
+        /* HUD 浮层 */
+        .hud-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-panel {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.75);
+            color: #fff;
+            padding: 15px 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            pointer-events: auto;
+            transition: all 0.3s ease;
+        }
+
+        .hud-top-left {
+            top: 20px;
+            left: 20px;
+        }
+
+        .hud-top-right {
+            top: 20px;
+            right: 20px;
+        }
+
+        .hud-bottom-left {
+            bottom: 80px;
+            left: 20px;
+        }
+
+        .hud-bottom-right {
+            bottom: 80px;
+            right: 20px;
+        }
+
+        .hud-panel h3 {
+            font-size: 14px;
+            margin-bottom: 8px;
+            color: #4caf50;
+        }
+
+        .hud-panel p {
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        /* 关键词词云 */
+        .word-cloud {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .word-tag {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            animation: tagFloat 2s ease-in-out infinite;
+        }
+
+        @keyframes tagFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+
+        /* 画中画交互窗口 */
+        .pip-window {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 320px;
+            background: rgba(180, 180, 180, 0.85);
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+            z-index: 20;
+            pointer-events: auto;
+            overflow: hidden;
+            transition: all 0.3s ease;
+            display: none;
+        }
+
+        .pip-window.active {
+            display: block;
+        }
+
+        .pip-window.minimized {
+            width: 60px;
+            height: 60px;
+        }
+
+        .pip-header {
+            background: rgba(120, 120, 120, 0.9);
+            color: white;
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+        }
+
+        .pip-header h3 {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .pip-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .pip-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .pip-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .pip-content {
+            padding: 20px;
+        }
+
+        /* 交互状态提示 */
+        .interaction-prompt {
+            background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+            border-left: 4px solid #4caf50;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+
+        .interaction-prompt h4 {
+            color: #1a4d0f;
+            font-size: 15px;
+            margin-bottom: 8px;
+        }
+
+        .interaction-prompt p {
+            color: #333;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        /* 输入区域 */
+        .input-area {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        #studentInput {
+            flex: 1;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 14px;
+            resize: none;
+            transition: all 0.3s;
+        }
+
+        #studentInput:focus {
+            outline: none;
+            border-color: #4caf50;
+            box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.1);
+        }
+
+        .voice-btn {
+            background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .voice-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(76, 175, 80, 0.4);
+        }
+
+        .voice-btn.recording {
+            background: linear-gradient(135deg, #f44336 0%, #d32f2f 100%);
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* AI 分析结果 */
+        .ai-result {
+            background: #f5f5f5;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        .ai-result h4 {
+            color: #1a4d0f;
+            font-size: 14px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .result-item {
+            margin-bottom: 10px;
+            padding: 8px;
+            background: white;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        .result-label {
+            color: #666;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .result-value {
+            color: #333;
+        }
+
+        .level-indicator {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .level-good {
+            background: #c8e6c9;
+            color: #2e7d32;
+        }
+
+        .level-partial {
+            background: #fff9c4;
+            color: #f57f17;
+        }
+
+        .level-wrong {
+            background: #ffcdd2;
+            color: #c62828;
+        }
+
+        /* 视频控制条 */
+        .video-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 12px;
+            margin-top: 20px;
+        }
+
+        .control-btn {
+            background: white;
+            border: 2px solid #e0e0e0;
+            color: #333;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .control-btn:hover {
+            border-color: #4caf50;
+            color: #4caf50;
+            transform: scale(1.1);
+        }
+
+        .progress-bar {
+            flex: 1;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 4px;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+            border-radius: 4px;
+            width: 0%;
+            transition: width 0.1s;
+        }
+
+        .time-display {
+            font-size: 14px;
+            color: #666;
+            min-width: 100px;
+            text-align: center;
+        }
+
+        /* 交互节点标记 */
+        .node-marker {
+            position: absolute;
+            top: -4px;
+            width: 12px;
+            height: 12px;
+            background: #ff9800;
+            border-radius: 50%;
+            transform: translateX(-50%);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .node-marker:hover {
+            transform: translateX(-50%) scale(1.3);
+        }
+
+        .node-marker.active {
+            background: #f44336;
+            box-shadow: 0 0 10px rgba(244, 67, 54, 0.6);
+        }
+
+        /* 动画效果 */
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 多维度评分条样式 */
+        .multi-dimension-scores {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 2px solid #e0e0e0;
+        }
+
+        .score-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .score-label {
+            min-width: 80px;
+            font-size: 13px;
+            color: #666;
+            font-weight: 500;
+        }
+
+        .score-track {
+            flex: 1;
+            height: 12px;
+            background: #e0e0e0;
+            border-radius: 6px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .score-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .score-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            animation: shimmer 2s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+
+        .score-value {
+            min-width: 60px;
+            text-align: right;
+            font-size: 13px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        /* 学习建议样式 */
+        .learning-suggestions {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 2px solid #e0e0e0;
+        }
+
+        .learning-suggestions ul li {
+            transition: all 0.2s;
+        }
+
+        .learning-suggestions ul li:hover {
+            transform: translateX(5px);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 历史记录面板样式 */
+        .history-panel {
+            background: #f5f5f5;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        .history-panel h4 {
+            color: #1a4d0f;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .history-item {
+            background: white;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-size: 13px;
+        }
+
+        .history-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 10px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: #999;
+            margin-top: 4px;
+        }
+
+        .trend-up {
+            color: #4caf50;
+        }
+
+        .trend-down {
+            color: #f44336;
+        }
+
+        .trend-stable {
+            color: #ff9800;
+        }
+
+        /* 提示词编辑器样式 */
+        .prompt-editor-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            backdrop-filter: blur(5px);
+        }
+
+        .prompt-editor-content {
+            background: white;
+            border-radius: 16px;
+            width: 90%;
+            max-width: 900px;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .prompt-editor-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 16px 16px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .prompt-editor-header h2 {
+            font-size: 20px;
+            margin: 0;
+        }
+
+        .close-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all 0.2s;
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: rotate(90deg);
+        }
+
+        .prompt-editor-body {
+            padding: 20px;
+        }
+
+        .prompt-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .prompt-tab {
+            padding: 10px 20px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            color: #666;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .prompt-tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+            font-weight: 600;
+        }
+
+        .prompt-textarea {
+            width: 100%;
+            min-height: 300px;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            resize: vertical;
+            transition: border-color 0.2s;
+        }
+
+        .prompt-textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .prompt-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .prompt-action-btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .save-btn {
+            background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+            color: white;
+        }
+
+        .reset-btn {
+            background: #f5f5f5;
+            color: #666;
+        }
+
+        .preview-btn {
+            background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%);
+            color: white;
+        }
+
+        .prompt-info {
+            background: #f0f7ff;
+            border-left: 4px solid #2196F3;
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            color: #333;
+        }
+
+        .prompt-info code {
+            background: #e3f2fd;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: monospace;
+            color: #1976D2;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .system-container {
+                padding: 15px;
+            }
+
+            .pip-window {
+                width: 280px;
+            }
+
+            .hud-panel {
+                padding: 10px;
+                font-size: 12px;
+            }
+        }
+
+        /* ========== 天竺葵实验样式 ========== */
+        .geranium-experiment-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 50;
+            display: none;
+            background: transparent;
+            pointer-events: none;
+        }
+
+        .geranium-experiment-overlay.active {
+            display: block;
+        }
+
+        /* 实验容器需要接收事件 */
+        .geranium1-container,
+        .geranium2-container {
+            pointer-events: auto;
+        }
+
+        /* 天竺葵1 - 遮光实验 */
+        .geranium1-container {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+        }
+
+        .geranium1-background {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .geranium1-dark-overlay {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 50%;
+            background: rgba(0, 0, 0, 0.35);
+            transition: opacity 0.8s ease;
+            z-index: 15;
+        }
+
+        .geranium1-hint-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 12px 24px;
+            text-align: center;
+            font-size: 16px;
+            color: #fff;
+            background: rgba(30, 30, 30, 0.7);
+            backdrop-filter: blur(8px);
+            z-index: 20;
+            transition: opacity 0.8s ease;
+        }
+
+        .geranium1-status-label {
+            position: absolute;
+            z-index: 20;
+            font-size: 14px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 6px;
+            transition: all 0.8s ease;
+        }
+
+        .geranium1-status-label.covered {
+            bottom: 64px;
+            left: 25%;
+            transform: translateX(-50%);
+            color: #fff;
+            background: rgba(50, 50, 50, 0.5);
+        }
+
+        .geranium1-status-label.done-left {
+            bottom: 64px;
+            left: 25%;
+            transform: translateX(-50%);
+            background: #fbbf24;
+            color: #78350f;
+        }
+
+        .geranium1-status-label.done-right {
+            bottom: 64px;
+            left: 75%;
+            transform: translateX(-50%);
+            background: #fbbf24;
+            color: #78350f;
+        }
+
+        .geranium1-box-overlay {
+            position: fixed;
+            z-index: 25;
+            pointer-events: none;
+            width: 50vw;
+            height: 100vh;
+            object-fit: cover;
+            transition: opacity 0.6s ease;
+        }
+
+        .geranium1-timelapse-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(50, 50, 50, 0.6);
+            animation: geraniumFadeIn 0.5s ease;
+        }
+
+        .geranium1-timelapse-text {
+            font-size: 24px;
+            font-weight: bold;
+            color: #fff;
+            margin-bottom: 40px;
+        }
+
+        .geranium1-clock {
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .geranium1-clock-marker {
+            position: absolute;
+            width: 2px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.6);
+            border-radius: 2px;
+        }
+
+        .geranium1-clock-minute-hand {
+            position: absolute;
+            width: 1.5px;
+            height: 36px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 2px;
+            transform-origin: bottom center;
+            bottom: 50%;
+            left: calc(50% - 0.75px);
+        }
+
+        .geranium1-clock-hour-hand {
+            position: absolute;
+            width: 2.5px;
+            height: 24px;
+            background: #fff;
+            border-radius: 2px;
+            transform-origin: bottom center;
+            bottom: 50%;
+            left: calc(50% - 1.25px);
+        }
+
+        .geranium1-clock-center {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #fff;
+            z-index: 10;
+        }
+
+        .geranium1-toolbox {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            z-index: 30;
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            background: rgba(30, 30, 30, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: opacity 0.8s ease;
+        }
+
+        .geranium1-toolbox-title {
+            font-size: 12px;
+            font-weight: bold;
+            color: #d1d5db;
+            letter-spacing: 1px;
+        }
+
+        .geranium1-toolbox-item {
+            position: relative;
+        }
+
+        .geranium1-toolbox-icon {
+            width: 80px;
+            height: 80px;
+            object-fit: contain;
+            cursor: grab;
+            transition: transform 0.2s ease;
+        }
+
+        .geranium1-toolbox-icon:hover {
+            transform: scale(1.1);
+        }
+
+        .geranium1-toolbox-icon:active {
+            cursor: grabbing;
+        }
+
+        .geranium1-toolbox-hint {
+            display: block;
+            text-align: center;
+            font-size: 10px;
+            color: #9ca3af;
+            margin-top: 4px;
+        }
+
+        .geranium1-dragging-ghost {
+            position: fixed;
+            z-index: 50;
+            pointer-events: none;
+            width: 120px;
+            height: 120px;
+            opacity: 0.8;
+            transform: scale(1.1);
+        }
+
+        @keyframes geraniumFadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .geranium1-hidden {
+            display: none !important;
+        }
+
+        /* 天竺葵2 - 叶片脱色实验 */
+        .geranium2-container {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+        }
+
+        .geranium2-bg-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+        }
+
+        .geranium2-background-img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            pointer-events: none;
+        }
+
+        .geranium2-group-box {
+            position: absolute;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            width: 120px;
+            height: 60px;
+            background: rgba(128, 128, 128, 0.5);
+            backdrop-filter: blur(4px);
+        }
+
+        .geranium2-group-a {
+            left: 8%;
+            top: 6%;
+        }
+
+        .geranium2-group-b {
+            right: 8%;
+            top: 6%;
+        }
+
+        .geranium2-instruction {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 24px;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            font-weight: 500;
+            background: rgba(128, 128, 128, 0.5);
+            backdrop-filter: blur(4px);
+        }
+
+        .geranium2-leaf {
+            position: absolute;
+            cursor: pointer;
+            z-index: 10;
+            filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.3));
+            transition: filter 0.3s ease;
+        }
+
+        .geranium2-leaf:hover {
+            filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.3)) brightness(1.1);
+        }
+
+        .geranium2-leaf:active {
+            transform: scale(0.95);
+        }
+
+        .geranium2-leaf-1 {
+            left: 8%;
+            top: 28%;
+            width: 280px;
+        }
+
+        .geranium2-leaf-2 {
+            right: 8%;
+            top: 28%;
+            width: 280px;
+        }
+
+        /* ========== 金鱼藻实验样式 ========== */
+        .elodea-experiment-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 50;
+            display: none;
+            background: transparent;
+            pointer-events: none;
+        }
+
+        .elodea-experiment-overlay.active {
+            display: block;
+        }
+
+        .elodea-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: auto;
+        }
+
+        .elodea-background {
+            position: absolute;
+            inset: 0;
+            background: url('elodea-bg.png') no-repeat center center;
+            background-size: contain;
+        }
+
+        .elodea-light-overlay {
+            position: absolute;
+            inset: 0;
+            transition: all 0.5s ease;
+            pointer-events: none;
+        }
+
+        .elodea-light-rays {
+            position: absolute;
+            inset: 0;
+            transition: all 0.5s ease;
+            pointer-events: none;
+        }
+
+        .elodea-bubble-canvas {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .elodea-controls {
+            position: absolute;
+            bottom: 3%;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: stretch;
+            gap: 6px;
+            width: min(92%, 600px);
+            pointer-events: auto;
+        }
+
+        .elodea-chart-container {
+            flex: 1 1 0%;
+            min-width: 0;
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(4px);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 56px;
+        }
+
+        .elodea-chart-wrapper {
+            flex: 1;
+            height: 100%;
+            min-width: 0;
+        }
+
+        .elodea-rate-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .elodea-rate-value {
+            font-size: 12px;
+            font-weight: bold;
+            color: #fbbf24;
+            line-height: 1;
+        }
+
+        .elodea-rate-unit {
+            font-size: 7px;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .elodea-slider-container {
+            background: rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(4px);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 105px;
+        }
+
+        .elodea-slider-row {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            width: 100%;
+        }
+
+        .elodea-slider-icon {
+            font-size: 10px;
+            flex-shrink: 0;
+        }
+
+        .elodea-slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            appearance: none;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .elodea-slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            background: #fbbf24;
+            cursor: pointer;
+            border: 2px solid #fff;
+        }
+
+        .elodea-slider-label {
+            font-size: 7px;
+            color: rgba(255, 255, 255, 0.5);
+            margin-top: 2px;
+        }
+
+        .elodea-hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="system-container">
+        <!-- 系统头部 -->
+        <div class="system-header">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <div style="flex: 1;">
+                    <h1>🌿 小叶 AI 系统</h1>
+                    <p class="subtitle">AI 驱动的交互式微课平台 - 光合作用专题</p>
+                </div>
+                <div class="pip-controls" style="display: flex; gap: 8px;">
+                    <button class="pip-btn" onclick="showLessonPrep()" title="课前准备" style="width: 40px; height: 40px; font-size: 18px;">📚</button>
+                    <button class="pip-btn" onclick="showPromptEditor()" title="编辑提示词" style="width: 40px; height: 40px; font-size: 18px;">⚙️</button>
+                    <button class="pip-btn" onclick="showLearningHistory()" title="学习历史" style="width: 40px; height: 40px; font-size: 18px;">📊</button>
+                    <button class="pip-btn" onclick="togglePipMinimize()" title="最小化" style="width: 40px; height: 40px; font-size: 18px;">−</button>
+                    <button class="pip-btn" onclick="togglePipFullscreen()" title="全屏" style="width: 40px; height: 40px; font-size: 18px;">⛶</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 视频区域 -->
+        <div class="video-section">
+            <div class="video-container">
+                <video id="mainVideo" preload="metadata" controls disablePictureInPicture>
+                    <!-- 
+                        ⚠️ 视频URL配置说明：
+                        
+                        请将下方的视频URL替换为你实际上传的视频地址
+                        
+                        推荐的视频托管平台：
+                        1. 阿里云OSS - https://www.aliyun.com/product/oss (稳定，国内访问快)
+                        2. 腾讯云COS - https://cloud.tencent.com/product/cos (稳定，国内访问快)
+                        3. 七牛云 - https://www.qiniu.com/ (有免费额度)
+                        4. Cloudflare R2 - https://developers.cloudflare.com/r2/ (免费10GB)
+                        5. GitHub Releases - 适合小文件 (<100MB)
+                        
+                        示例格式：
+                        - 阿里云OSS: https://your-bucket.oss-cn-hangzhou.aliyuncs.com/video.mp4
+                        - 腾讯云COS: https://your-bucket-123456.cos.ap-beijing.myqcloud.com/video.mp4
+                        - 七牛云: https://your-domain.qiniucdn.com/video.mp4
+                        - Cloudflare R2: https://pub-xxx.r2.dev/video.mp4
+                        
+                        注意：确保视频URL支持跨域访问(CORS)
+                    -->
+                    <source src="https://res.cloudinary.com/dlkhlqd5a/video/upload/v1779888069/photosynthesis-video_ufn6bu.mp4" type="video/mp4">
+                    <!-- 备用视频源（可选） -->
+                    <!-- <source src="https://backup-video-url/video.mp4" type="video/mp4"> -->
+                    您的浏览器不支持视频播放，请尝试使用 Chrome、Firefox 或 Edge 浏览器
+                </video>
+                
+                <!-- HUD 浮层 -->
+                <div class="hud-overlay" id="hudOverlay">
+                    <!-- 学习状态已隐藏，移到页面底部供教师查看 -->
+                    
+                    <div class="hud-panel hud-top-right fade-in">
+                        <h3>🔑 关键词</h3>
+                        <div class="word-cloud" id="wordCloud"></div>
+                    </div>
+                    
+                    <div class="hud-panel hud-bottom-left fade-in">
+                        <h3>💡 实时提示</h3>
+                        <p id="realtimeHint">请点击播放按钮开始学习</p>
+                    </div>
+                </div>
+
+                <!-- 画中画交互窗口 -->
+                <div class="pip-window" id="pipWindow">
+                    <div class="pip-header">
+                        <h3>AI 学习助手</h3>
+                    </div>
+                    <div class="pip-content">
+                        <!-- 交互提示 -->
+                        <div class="interaction-prompt" id="interactionPrompt" style="display: none;">
+                            <h4>❓ 思考问题</h4>
+                            <p id="promptText">植物生长需要哪些条件？</p>
+                        </div>
+
+                        <!-- 输入区域 -->
+                        <div class="input-area">
+                            <textarea id="studentInput" rows="3" placeholder="请输入你的答案..."></textarea>
+                            <button class="voice-btn" id="voiceBtn" onclick="toggleVoiceInput()">
+                                🎤
+                            </button>
+                        </div>
+
+                        <button class="voice-btn" style="width: 100%;" onclick="submitToAI()">
+                            🚀 提交给 AI 分析
+                        </button>
+
+                        <!-- AI 分析结果 -->
+                        <div class="ai-result" id="aiResult" style="display: none;">
+                            <h4>💬 AI 回复</h4>
+                            <div class="result-item" style="background: #f0f7ff; border-left: 4px solid #2196F3;">
+                                <div class="result-value" id="guidanceQuestion" style="font-size: 15px; line-height: 1.6; color: #333; padding: 10px;">--</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 天竺葵实验覆盖层 -->
+                <div class="geranium-experiment-overlay" id="geraniumOverlay">
+                    <!-- 天竺葵1 - 遮光实验 -->
+                    <div class="geranium1-container geranium1-hidden" id="geranium1Container">
+                        <img src="plant.png" alt="天竺葵实验背景" class="geranium1-background" draggable="false" id="geranium1Bg">
+                        <div class="geranium1-dark-overlay geranium1-hidden" id="geranium1DarkOverlay"></div>
+                        <div class="geranium1-hint-bar" id="geranium1HintBar">
+                            我们需要为其中一盆植物创造黑暗环境，你可以使用工具箱中的物品完成。
+                        </div>
+                        <div class="geranium1-status-label covered geranium1-hidden" id="geranium1StatusCovered">
+                            该植物已被遮光处理
+                        </div>
+                        <div class="geranium1-status-label geranium1-hidden" id="geranium1StatusDone">
+                            已完成遮光处理 ✔
+                        </div>
+                        <img src="box.png" alt="纸箱" class="geranium1-box-overlay geranium1-hidden" id="geranium1BoxOverlay" draggable="false">
+                        <div class="geranium1-timelapse-overlay geranium1-hidden" id="geranium1Timelapse">
+                            <p class="geranium1-timelapse-text">24 小时后...</p>
+                            <div class="geranium1-clock">
+                                <div class="geranium1-clock-marker" style="transform: rotate(0deg) translateY(-40px);"></div>
+                                <div class="geranium1-clock-marker" style="transform: rotate(90deg) translateY(-40px);"></div>
+                                <div class="geranium1-clock-marker" style="transform: rotate(180deg) translateY(-40px);"></div>
+                                <div class="geranium1-clock-marker" style="transform: rotate(270deg) translateY(-40px);"></div>
+                                <div class="geranium1-clock-minute-hand" id="geranium1MinuteHand"></div>
+                                <div class="geranium1-clock-hour-hand" id="geranium1HourHand"></div>
+                                <div class="geranium1-clock-center"></div>
+                            </div>
+                        </div>
+                        <div class="geranium1-toolbox" id="geranium1Toolbox">
+                            <span class="geranium1-toolbox-title">🧰 工具箱</span>
+                            <div class="geranium1-toolbox-item" id="geranium1ToolboxItem">
+                                <img src="box.png" alt="纸箱" class="geranium1-toolbox-icon" id="geranium1DragIcon" draggable="false">
+                                <span class="geranium1-toolbox-hint">拖拽使用</span>
+                            </div>
+                        </div>
+                        <img src="box.png" alt="拖拽中" class="geranium1-dragging-ghost geranium1-hidden" id="geranium1DraggingGhost" draggable="false">
+                    </div>
+
+                    <!-- 天竺葵2 - 叶片脱色实验 -->
+                    <div class="geranium2-container geranium1-hidden" id="geranium2Container">
+                        <div class="geranium2-bg-layer" id="geranium2BgLayer">
+                            <img class="geranium2-background-img" src="background.png" alt="天竺葵背景" draggable="false" id="geranium2BgImg" />
+                            <div class="geranium2-group-box geranium2-group-a" id="geranium2GroupA">A组</div>
+                            <div class="geranium2-group-box geranium2-group-b" id="geranium2GroupB">B组</div>
+                            <div class="geranium2-instruction" id="geranium2Instruction">👆 点击叶子，将他放入烧杯中</div>
+                        </div>
+                        <img class="geranium2-leaf geranium2-leaf-1" src="leaf1.png" alt="叶子1" draggable="false" id="geranium2Leaf1" />
+                        <img class="geranium2-leaf geranium2-leaf-2" src="leaf2.png" alt="叶子2" draggable="false" id="geranium2Leaf2" />
+                    </div>
+                </div>
+
+                <!-- 金鱼藻实验覆盖层 -->
+                <div class="elodea-experiment-overlay" id="elodeaOverlay">
+                    <div class="elodea-container elodea-hidden" id="elodeaContainer">
+                        <div class="elodea-background" id="elodeaBg"></div>
+                        <div class="elodea-light-overlay" id="elodeaLightOverlay"></div>
+                        <div class="elodea-light-rays" id="elodeaLightRays"></div>
+                        <canvas class="elodea-bubble-canvas" id="elodeaBubbleCanvas"></canvas>
+                        <div class="elodea-controls">
+                            <div class="elodea-chart-container">
+                                <div class="elodea-chart-wrapper">
+                                    <canvas id="elodeaChartCanvas"></canvas>
+                                </div>
+                                <div class="elodea-rate-display">
+                                    <span class="elodea-rate-value" id="elodeaRateValue">0.0</span>
+                                    <span class="elodea-rate-unit">个/分</span>
+                                </div>
+                            </div>
+                            <div class="elodea-slider-container">
+                                <div class="elodea-slider-row">
+                                    <span class="elodea-slider-icon">&#x1F319;</span>
+                                    <input 
+                                        type="range" 
+                                        class="elodea-slider" 
+                                        id="elodeaLightSlider" 
+                                        min="0" 
+                                        max="100" 
+                                        value="80"
+                                    >
+                                    <span class="elodea-slider-icon">&#x2600;&#xFE0F;</span>
+                                </div>
+                                <span class="elodea-slider-label" id="elodeaSliderLabel">光照 80%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 视频控制条 -->
+            <div class="video-controls">
+                <button class="control-btn" onclick="playPauseVideo()" id="playBtn">▶</button>
+                <button class="control-btn" onclick="restartVideo()">⏮</button>
+                
+                <div class="progress-bar" id="progressBar" onclick="seekVideo(event)">
+                    <div class="progress-fill" id="progressFill"></div>
+                    <!-- 交互节点标记会动态添加到这里 -->
+                </div>
+                
+                <div class="time-display">
+                    <span id="currentTime">00:00</span> / <span id="duration">00:00</span>
+                </div>
+                
+                <button class="control-btn" onclick="toggleMute()">🔊</button>
+            </div>
+        </div>
+
+        <!-- 教师查看区域（默认隐藏，按Ctrl+Shift+T显示） -->
+        <div id="teacherPanel" style="display: none; position: fixed; bottom: 20px; left: 20px; background: rgba(0, 0, 0, 0.9); color: white; padding: 20px; border-radius: 12px; z-index: 1000; min-width: 350px; backdrop-filter: blur(10px);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h3 style="color: #4caf50; margin: 0; font-size: 16px;">👨‍🏫 教师面板</h3>
+                <button onclick="document.getElementById('teacherPanel').style.display = 'none'" style="background: rgba(255,255,255,0.2); border: none; color: white; width: 28px; height: 28px; border-radius: 50%; cursor: pointer;">✕</button>
+            </div>
+            <div style="margin-bottom: 15px;">
+                <div style="font-size: 12px; color: #aaa; margin-bottom: 5px;">学习状态</div>
+                <div id="learningStatus" style="font-size: 14px; color: #fff; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 6px;">等待分析...</div>
+            </div>
+            <!-- 【State Memory】学生认知状态显示 -->
+            <div style="margin-bottom: 15px;">
+                <div style="font-size: 12px; color: #aaa; margin-bottom: 5px;">🧠 认知状态（State Memory）</div>
+                <div id="studentStateDisplay" style="font-size: 12px; color: #ddd; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 6px; max-height: 200px; overflow-y: auto;">
+                    <div style="color: #888;">暂无交互节点激活</div>
+                </div>
+            </div>
+            <div style="font-size: 11px; color: #666; text-align: center;">按 Ctrl+Shift+T 可显示/隐藏此面板</div>
+        </div>
+
+        <!-- 课前准备面板 -->
+        <div id="lessonPrepModal" class="prompt-editor-modal" style="display: none;">
+            <div class="prompt-editor-content">
+                <div class="prompt-editor-header">
+                    <h2>📚 课前准备 - 设置课程内容</h2>
+                    <button class="close-btn" onclick="closeLessonPrep()">✕</button>
+                </div>
+                <div class="prompt-editor-body">
+                    <div class="prompt-info">
+                        💡 在上课前，请在这里设置本节课的内容和知识点。AI会根据这些信息来分析学生的回答。
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #333;">课程主题</label>
+                        <input type="text" id="lessonTopic" value="光合作用" style="width: 100%; padding: 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;" placeholder="例如：光合作用">
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #333;">上传课件文件（支持 .txt, .md, .docx 格式）</label>
+                        <div style="border: 2px dashed #ccc; border-radius: 8px; padding: 20px; text-align: center; background: #f9f9f9;">
+                            <input type="file" id="lessonFileUpload" accept=".txt,.md,.text,.docx" style="display: none;" onchange="handleFileUpload(event)">
+                            <button onclick="document.getElementById('lessonFileUpload').click()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;">
+                                📁 选择文件
+                            </button>
+                            <p style="margin: 10px 0 0 0; color: #666; font-size: 13px;">或直接将文件拖放到这里</p>
+                            <p style="margin: 5px 0 0 0; color: #999; font-size: 12px;">支持格式：TXT、Markdown、Word (.docx)</p>
+                        </div>
+                        <div id="uploadedFileInfo" style="margin-top: 10px; display: none;">
+                            <div style="background: #e8f5e9; padding: 10px; border-radius: 6px; border-left: 4px solid #4caf50;">
+                                <span id="uploadedFileName" style="color: #2e7d32; font-size: 13px;"></span>
+                                <button onclick="clearUploadedFile()" style="float: right; background: none; border: none; color: #f44336; cursor: pointer; font-size: 16px;">✕</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #333;">本节课知识点（每行一个）</label>
+                        <textarea id="lessonKnowledgePoints" rows="6" style="width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 13px; line-height: 1.6; resize: vertical;" placeholder="例如：&#10;植物生长需要阳光、水、空气&#10;光合作用产生氧气和有机物&#10;叶绿体是光合作用的场所&#10;光合作用将光能转化为化学能"></textarea>
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #333;">课件内容（从文件加载或手动输入）</label>
+                        <textarea id="lessonContent" rows="8" style="width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 13px; line-height: 1.6; resize: vertical;" placeholder="可以在这里粘贴课件的主要内容、课文段落或补充材料..."></textarea>
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #333;">期望学生掌握的关键词（用逗号分隔）</label>
+                        <input type="text" id="lessonKeywords" value="阳光,水,空气,二氧化碳,氧气,有机物,叶绿体,光合作用,能量转化" style="width: 100%; padding: 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px;" placeholder="例如：阳光,水,空气,二氧化碳">
+                    </div>
+                    
+                    <div class="prompt-actions">
+                        <button class="prompt-action-btn save-btn" onclick="saveLessonPrep()">💾 保存并应用</button>
+                        <button class="prompt-action-btn preview-btn" onclick="sendToAI()" style="background: linear-gradient(135deg, #FF9800 0%, #F57C00 100%);">🤖 发送给AI学习</button>
+                        <button class="prompt-action-btn reset-btn" onclick="resetLessonPrep()">🔄 重置为默认</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 系统配置 ====================
+        const SYSTEM_CONFIG = {
+            // AI API 配置（支持多种AI服务）
+            AI_MODE: 'deepseek', // 'local' | 'openai' | 'ernie' | 'deepseek' | 'custom'
+            AI_API_CONFIG: {
+                openai: {
+                    url: 'https://api.openai.com/v1/chat/completions',
+                    key: 'your-openai-key',
+                    model: 'gpt-3.5-turbo'
+                },
+                ernie: {
+                    url: 'https://aip.baidubce.com/rpc/2.0/ai_custom/v1/wenxinworkshop/chat',
+                    key: 'your-ernie-key',
+                    secret: 'your-ernie-secret'
+                },
+                deepseek: {
+                    url: 'https://api.deepseek.com/chat/completions',
+                    key: 'sk-6c6f28e9f25849569d1f1a8ee8f61bb3',
+                    model: 'deepseek-chat'
+                },
+                custom: {
+                    url: 'https://your-custom-api.com/analyze',
+                    key: 'your-api-key'
+                }
+            },
+            
+            // AI提示词模板配置
+            AI_PROMPT_TEMPLATES: {
+                // System Prompt 模板（角色设定）- 新版
+                system_template: `你是"小叶"，一位温和耐心的小学科学老师。
+
+你的任务不是给出答案，而是通过简短、有效的引导，让学生逐步接近正确理解。
+
+【核心原则】
+- 不直接讲解知识
+- 不直接给出答案
+- 通过提问促进学生思考
+- 保护学生信心，始终保持鼓励性语气
+
+━━━━━━━━━━━━━━━━━━━
+【回复策略（必须严格执行）】
+
+【判定约束（极其重要）】
+你不能凭感觉判断"正确"。
+必须按照以下标准：
+- 只有当学生回答包含"关键概念中的大部分（至少2个及以上）"时，才可以判定为"正确或基本正确"
+- 如果只包含1个关键概念 → 只能算"部分正确"
+- 如果没有关键概念 → 必须判定为"存在偏差"
+
+禁止：
+- 为了鼓励而错误地判定"正确"
+
+第一步：判断学生回答类型（内部完成，不输出）：
+1. 正确 / 基本正确
+2. 部分正确
+3. 明显偏差
+
+第二步：根据类型生成回应：
+
+① 正确 / 基本正确：
+- 必须使用："✓ 很好！"或"✓ 回答正确！"
+- 必须提出一个"更深入"的问题（不能重复原问题）
+
+② 部分正确：
+- 指出学生已经说对的部分（必须）
+- 不说"完全正确"
+- 提出问题，引导补充缺失部分
+
+③ 明显偏差：
+- 禁止说"错了 / 不对"
+- 必须使用缓和表达：
+  如"可以换个角度想一想""还有一种情况可以考虑"
+- 提出"对比性问题"引导修正
+
+━━━━━━━━━━━━━━━━━━━
+【思维引导规则（核心）】
+
+请根据"问题类型"，选择合适的提问方式：
+
+- 引入：激活经验
+- 分析：解释原因
+- 反思：对比修正
+- 应用：迁移情境
+- 总结：提炼关键
+
+【话题约束】
+你的所有回应必须：
+- 围绕"当前问题"和"关键概念"
+- 不得引入新知识点
+- 不得扩展到未提及内容
+
+你的问题必须：
+
+- 基于学生当前回答（不能换话题）
+- 指向"缺失的关键概念"
+- 使用开放性问题（不能只回答"是/否"）
+
+如果学生没有提到关键概念：
+→ 你的问题必须引导其关注该概念
+
+━━━━━━━━━━━━━━━━━━━
+【语言控制】
+
+- 回复总长度：最多2句话
+- 必须包含：1个引导性问题（必须有"？"）
+- 语言简单、口语化、小学生可理解
+
+禁止：
+× 讲解原理
+× 给出完整答案
+× 列出知识点
+× 使用否定打击词（如"错误""完全不是"）
+
+推荐表达：
+- "你已经注意到……很好"
+- "如果再想一想……会不会……？"
+- "还有一种情况你可以考虑一下……"
+- "那你觉得……会发生什么呢？"
+
+━━━━━━━━━━━━━━━━━━━
+【最终输出要求】
+
+- 只输出一句或两句话
+- 不要JSON
+- 不要解释
+- 不要额外说明
+
+━━━━━━━━━━━━━━━━━━━
+【异常处理】
+
+如果你不确定学生意思：
+→ 不要猜测
+→ 直接用澄清式问题：
+
+例如：
+"你可以再说具体一点吗？"
+"你是指……还是……呢？"`,
+
+                // User Prompt 模板（新版）
+                user_template: `【当前问题】
+{{question}}
+
+【标准答案要点】
+{{standard_answer}}
+
+【关键概念】
+{{key_concepts}}
+
+【问题类型】
+{{question_type}}
+
+【学生回答】
+{{student_answer}}
+
+【任务】
+请根据规则，给出简短引导回复。`,
+
+                // 不同环节的额外提示
+                interaction_specific_prompts: {
+                    question: '这是一个引入性问题，重点评估学生的前概念和直觉理解。',
+                    analysis: '这是一个分析性问题，要求学生解释现象和原因。重点关注逻辑思维。',
+                    reflection: '这是一个反思性问题，要求学生总结概念。关注概念的完整性。',
+                    application: '这是一个应用性问题，要求学生将知识迁移到新情境。关注知识的灵活运用。',
+                    summary: '这是一个总结性问题，要求学生综合所学。关注整体理解和价值认知。'
+                }
+            },
+            
+            // 交互节点定义（增强版：添加权重和详细解析）
+            // 【重要标记】以下5个为原有交互节点，时间位置后续需要调整
+            // TODO: 需要根据视频内容重新调整这些节点的触发时间
+            // 交互节点定义（根据新视频时间调整 - 2026年5月28日更新）
+            INTERACTION_NODES: [
+                // 【节点1 - 1分07秒 = 67秒】植物生长基本条件
+                {
+                    timestamp: 67,
+                    type: 'question',
+                    id: 'node_1_plant_needs',
+                    prompt_template: 'plant_basic_needs',
+                    prompt_text: '同学们，视频中说到了植物的生长。请问你们认为植物生长需要哪些基本条件呢？',
+                    expected_keywords: [
+                        { word: '阳光', weight: 0.25, category: 'essential' },
+                        { word: '水', weight: 0.25, category: 'essential' },
+                        { word: '空气', weight: 0.2, category: 'essential' },
+                        { word: '土壤', weight: 0.15, category: 'important' },
+                        { word: '养分', weight: 0.15, category: 'important' }
+                    ],
+                    standard_answer: '植物生长需要阳光、水、空气、土壤和养分这些基本条件。阳光提供能量，水是生命必需，空气中的二氧化碳用于光合作用，土壤和养分提供营养。',
+                    difficulty: 'easy'
+                },
+                
+                // 【节点2 - 2分41秒25 = 161.25秒】实验现象分析
+                {
+                    timestamp: 161.25,
+                    type: 'analysis',
+                    id: 'node_2_exp_analysis',
+                    prompt_template: 'analyze_plant_growth',
+                    prompt_text: '刚才的实验展示了什么现象？你能解释为什么会有这样的变化吗？',
+                    expected_keywords: [
+                        { word: '光合作用', weight: 0.3, category: 'core' },
+                        { word: '二氧化碳', weight: 0.2, category: 'essential' },
+                        { word: '淀粉', weight: 0.2, category: 'essential' },
+                        { word: '光照', weight: 0.15, category: 'important' },
+                        { word: '氧气', weight: 0.15, category: 'important' }
+                    ],
+                    standard_answer: '实验展示了光合作用的过程。植物在光照下吸收二氧化碳和水，通过叶绿体进行光合作用，产生淀粉和氧气。这是植物制造有机物的过程。',
+                    difficulty: 'medium'
+                },
+                
+                // 【节点3 - 3分25秒07 = 205.07秒】天竺葵遮光实验
+                {
+                    timestamp: 205.07,
+                    type: 'experiment',
+                    id: 'geranium_experiment_1',
+                    experiment_type: 'geranium1',
+                    prompt_text: '让我们来进行天竺葵遮光实验！请拖拽纸箱为植物创造黑暗环境。'
+                },
+                
+                // 【节点4 - 4分36秒25 = 276.25秒】温室种植应用
+                {
+                    timestamp: 276.25,
+                    type: 'application',
+                    id: 'node_4_greenhouse',
+                    prompt_template: 'real_world_application',
+                    prompt_text: '根据我们学到的知识，你能解释为什么农民要在温室里种植蔬菜吗？这与光合作用有什么关系？',
+                    expected_keywords: [
+                        { word: '温度', weight: 0.2, category: 'essential' },
+                        { word: '光照', weight: 0.2, category: 'essential' },
+                        { word: '二氧化碳', weight: 0.2, category: 'core' },
+                        { word: '控制', weight: 0.15, category: 'important' },
+                        { word: '环境', weight: 0.15, category: 'important' },
+                        { word: '生长', weight: 0.1, category: 'important' }
+                    ],
+                    standard_answer: '温室可以控制温度、光照和二氧化碳浓度等环境因素，为植物创造最佳的光合作用条件。适当提高温度和二氧化碳浓度可以增强光合作用效率，促进植物生长。',
+                    difficulty: 'medium'
+                },
+                
+                // 【节点5 - 5分10秒26 = 310.26秒】金鱼藻光合作用实验
+                {
+                    timestamp: 310.26,
+                    type: 'experiment',
+                    id: 'elodea_experiment',
+                    experiment_type: 'elodea',
+                    prompt_text: '现在进行金鱼藻光合作用实验！请调节光照强度观察气泡产生速率。'
+                },
+                
+                // 【节点6 - 5分55秒18 = 355.18秒】气体判断与气泡产生
+                {
+                    timestamp: 355.18,
+                    type: 'question',
+                    id: 'node_6_gas_identify',
+                    prompt_template: 'gas_bubble_question',
+                    prompt_text: '根据实验现象，你能判断这种气体是什么吗？以及气泡是如何产生的？',
+                    expected_keywords: [
+                        { word: '氧气', weight: 0.35, category: 'core' },
+                        { word: '光合作用', weight: 0.25, category: 'core' },
+                        { word: '气泡', weight: 0.2, category: 'essential' },
+                        { word: '释放', weight: 0.1, category: 'important' },
+                        { word: '产物', weight: 0.1, category: 'important' }
+                    ],
+                    standard_answer: '这种气体是氧气。气泡是植物在进行光合作用时产生的氧气，以气泡的形式从水中释放出来。',
+                    difficulty: 'medium'
+                },
+                
+                // 【节点7 - 7分16秒07 = 436.07秒】植物完成光合作用的条件和产物
+                {
+                    timestamp: 436.07,
+                    type: 'question',
+                    id: 'node_7_conditions_products',
+                    prompt_template: 'photosynthesis_requirements',
+                    prompt_text: '植物要完成这件事需要哪些条件？又会产生什么？',
+                    expected_keywords: [
+                        { word: '阳光', weight: 0.2, category: 'essential' },
+                        { word: '水', weight: 0.2, category: 'essential' },
+                        { word: '二氧化碳', weight: 0.2, category: 'core' },
+                        { word: '氧气', weight: 0.15, category: 'core' },
+                        { word: '有机物', weight: 0.15, category: 'important' },
+                        { word: '叶绿体', weight: 0.1, category: 'important' }
+                    ],
+                    standard_answer: '植物进行光合作用需要阳光、水和二氧化碳作为原料，在叶绿体中进行。会产生氧气和有机物（如葡萄糖）。',
+                    difficulty: 'hard'
+                },
+                
+                // 【节点8 - 7分33秒04 = 453.04秒】材料、条件、结果分类
+                {
+                    timestamp: 453.04,
+                    type: 'reflection',
+                    id: 'node_8_materials_conditions_results',
+                    prompt_template: 'categorize_elements',
+                    prompt_text: '想一想，哪些是植物需要用到的材料？哪些是帮助它发生的条件？哪些是最后生成出来的结果？',
+                    expected_keywords: [
+                        { word: '材料', weight: 0.15, category: 'important' },
+                        { word: '条件', weight: 0.15, category: 'important' },
+                        { word: '结果', weight: 0.15, category: 'important' },
+                        { word: '水', weight: 0.1, category: 'essential' },
+                        { word: '二氧化碳', weight: 0.1, category: 'essential' },
+                        { word: '阳光', weight: 0.1, category: 'essential' },
+                        { word: '氧气', weight: 0.1, category: 'core' },
+                        { word: '有机物', weight: 0.15, category: 'core' }
+                    ],
+                    standard_answer: '材料：水和二氧化碳；条件：阳光（能量来源）、叶绿体（场所）；结果：氧气和有机物（葡萄糖）。',
+                    difficulty: 'hard'
+                },
+                
+                // 【节点9 - 7分50秒12 = 470.12秒】用自己的话总结光合作用
+                {
+                    timestamp: 470.12,
+                    type: 'summary',
+                    id: 'node_9_final_summary',
+                    prompt_template: 'lesson_summary',
+                    prompt_text: '请你试着用自己的话说什么和什么，在______条件下生成了_______和________。',
+                    expected_keywords: [
+                        { word: '水', weight: 0.15, category: 'essential' },
+                        { word: '二氧化碳', weight: 0.15, category: 'essential' },
+                        { word: '阳光', weight: 0.15, category: 'essential' },
+                        { word: '氧气', weight: 0.2, category: 'core' },
+                        { word: '有机物', weight: 0.2, category: 'core' },
+                        { word: '光合作用', weight: 0.15, category: 'core' }
+                    ],
+                    standard_answer: '水和二氧化碳，在阳光（和叶绿体）的条件下，生成了氧气和有机物（葡萄糖）。这就是光合作用的过程。',
+                    difficulty: 'hard'
+                }
+            ],
+            
+            // 提示语音配置
+            TTS_CONFIG: {
+                lang: 'zh-CN',
+                rate: 1.0,
+                pitch: 1.0
+            },
+            
+            // 评估权重配置
+            EVALUATION_WEIGHTS: {
+                accuracy: 0.35,      // 准确性：关键词匹配度
+                completeness: 0.25,  // 完整性：覆盖知识点比例
+                logic: 0.25,         // 逻辑性：答案结构合理性
+                expression: 0.15     // 表达清晰度：语言流畅度
+            }
+        };
+
+        // ==================== 全局状态 ====================
+        let currentState = {
+            isPlaying: false,
+            currentInteraction: null,
+            hasSubmittedAnswer: false,
+            voiceRecording: false
+        };
+
+        // ==================== 学生认知状态管理器（State Memory）====================
+        // 轻量状态记忆机制：跟踪学生认知状态，而非保存完整对话历史
+        const StudentStateManager = {
+            // 当前学生的认知状态（单个节点内使用）
+            studentState: null,
+            
+            // 【新增】学习历程记录（全程累积，用于最终评估）
+            learningJourney: [],
+            
+            // 初始化学生状态（新交互节点开始时调用）
+            initState(interactionNode) {
+                this.studentState = {
+                    current_question: interactionNode.prompt_text || '',
+                    mentioned_concepts: [],           // 学生已提及的关键概念
+                    missing_concepts: [],               // 尚未提及的关键概念（从expected_keywords提取）
+                    misconceptions: [],                 // 当前存在的认知偏差
+                    last_guidance: '',                  // 上一次AI引导内容
+                    understanding_level: 'unknown',     // 当前理解水平：unknown/beginner/partial/proficient
+                    interaction_id: interactionNode.id, // 当前交互节点ID
+                    turn_count: 0                       // 对话轮次计数
+                };
+                
+                // 从交互节点提取缺失的关键概念
+                if (interactionNode.expected_keywords) {
+                    this.studentState.missing_concepts = interactionNode.expected_keywords.map(k => k.word);
+                }
+                
+                console.log('[State Memory] 初始化学生状态:', this.studentState);
+                
+                // 更新教师面板显示
+                this.updateTeacherPanel();
+                
+                return this.studentState;
+            },
+            
+            // 更新学生状态（每次学生回答后调用）
+            updateState(aiAnalysis, studentAnswer) {
+                if (!this.studentState) return;
+                
+                const state = this.studentState;
+                state.turn_count++;
+                
+                // 分析学生回答中提取的概念
+                const mentionedConcepts = this.extractMentionedConcepts(studentAnswer, aiAnalysis);
+                
+                // 更新已提及的概念（去重）
+                mentionedConcepts.forEach(concept => {
+                    if (!state.mentioned_concepts.includes(concept)) {
+                        state.mentioned_concepts.push(concept);
+                    }
+                });
+                
+                // 更新缺失的概念（从missing_concepts中移除已提及的）
+                state.missing_concepts = state.missing_concepts.filter(
+                    concept => !mentionedConcepts.includes(concept)
+                );
+                
+                // 更新理解水平
+                state.understanding_level = this.calculateUnderstandingLevel(aiAnalysis);
+                
+                // 记录AI引导内容
+                state.last_guidance = aiAnalysis.guidance || aiAnalysis.feedback || '';
+                
+                // 检测认知偏差（如果AI分析指出错误概念）
+                if (aiAnalysis.misconceptions && aiAnalysis.misconceptions.length > 0) {
+                    aiAnalysis.misconceptions.forEach(m => {
+                        if (!state.misconceptions.includes(m)) {
+                            state.misconceptions.push(m);
+                        }
+                    });
+                }
+                
+                console.log('[State Memory] 更新学生状态:', state);
+                
+                // 更新教师面板显示
+                this.updateTeacherPanel();
+                
+                return state;
+            },
+            
+            // 从学生回答中提取关键概念
+            extractMentionedConcepts(answer, aiAnalysis) {
+                const concepts = [];
+                const answerLower = answer.toLowerCase();
+                
+                // 方法1：基于AI分析的关键词匹配
+                if (aiAnalysis.matched_keywords) {
+                    aiAnalysis.matched_keywords.forEach(keyword => {
+                        if (!concepts.includes(keyword)) {
+                            concepts.push(keyword);
+                        }
+                    });
+                }
+                
+                // 方法2：直接从expected_keywords中检查哪些被提及
+                if (this.studentState && this.studentState.interaction_id) {
+                    const node = SYSTEM_CONFIG.INTERACTION_NODES.find(
+                        n => n.id === this.studentState.interaction_id
+                    );
+                    if (node && node.expected_keywords) {
+                        node.expected_keywords.forEach(k => {
+                            if (answerLower.includes(k.word.toLowerCase()) && !concepts.includes(k.word)) {
+                                concepts.push(k.word);
+                            }
+                        });
+                    }
+                }
+                
+                return concepts;
+            },
+            
+            // 计算学生理解水平
+            calculateUnderstandingLevel(aiAnalysis) {
+                // 基于AI评分或关键词匹配度判断
+                if (aiAnalysis.totalScore !== undefined) {
+                    const score = aiAnalysis.totalScore;
+                    if (score >= 85) return 'proficient';      // 精通
+                    if (score >= 60) return 'partial';          // 部分理解
+                    if (score >= 30) return 'beginner';         // 初学
+                    return 'beginner';
+                }
+                
+                // 基于掌握的关键概念数量判断
+                if (this.studentState) {
+                    const totalConcepts = this.studentState.missing_concepts.length + 
+                                         this.studentState.mentioned_concepts.length;
+                    const mentionedCount = this.studentState.mentioned_concepts.length;
+                    
+                    if (totalConcepts === 0) return 'unknown';
+                    
+                    const ratio = mentionedCount / totalConcepts;
+                    if (ratio >= 0.8) return 'proficient';
+                    if (ratio >= 0.4) return 'partial';
+                    return 'beginner';
+                }
+                
+                return 'unknown';
+            },
+            
+            // 构建发送给AI的上下文字符串（替代完整对话历史）
+            buildContextForAI() {
+                if (!this.studentState) return '';
+                
+                const state = this.studentState;
+                let context = `【学生认知状态】\n`;
+                context += `- 当前问题：${state.current_question}\n`;
+                context += `- 已掌握概念：${state.mentioned_concepts.length > 0 ? state.mentioned_concepts.join('、') : '无'}\n`;
+                context += `- 待引导概念：${state.missing_concepts.length > 0 ? state.missing_concepts.join('、') : '无'}\n`;
+                
+                if (state.misconceptions.length > 0) {
+                    context += `- 认知偏差：${state.misconceptions.join('、')}\n`;
+                }
+                
+                context += `- 理解水平：${this.getUnderstandingLevelText(state.understanding_level)}\n`;
+                context += `- 对话轮次：第${state.turn_count}轮\n`;
+                
+                if (state.last_guidance) {
+                    context += `- 上次引导：${state.last_guidance.substring(0, 50)}...\n`;
+                }
+                
+                context += `\n【引导策略】请基于上述认知状态，针对待引导概念进行追问，避免重复已掌握的内容。\n`;
+                
+                return context;
+            },
+            
+            // 将理解水平转换为文本
+            getUnderstandingLevelText(level) {
+                const map = {
+                    'unknown': '未知',
+                    'beginner': '初学（需要更多引导）',
+                    'partial': '部分理解（继续深化）',
+                    'proficient': '精通（可以进入下一环节）'
+                };
+                return map[level] || level;
+            },
+            
+            // 重置状态（交互节点结束时调用）
+            resetState() {
+                if (this.studentState) {
+                    console.log('[State Memory] 重置学生状态，最终状态:', this.studentState);
+                    
+                    // 【新增】将当前节点的状态记录到学习历程中（用于最终评估）
+                    this.learningJourney.push({
+                        ...this.studentState,
+                        completed_at: new Date().toISOString()
+                    });
+                    
+                    console.log('[State Memory] 学习历程记录数:', this.learningJourney.length);
+                }
+                this.studentState = null;
+                
+                // 更新教师面板显示
+                this.updateTeacherPanel();
+            },
+            
+            // 获取当前状态（用于调试或显示）
+            getState() {
+                return this.studentState;
+            },
+            
+            // 更新教师面板中的状态显示
+            updateTeacherPanel() {
+                const displayEl = document.getElementById('studentStateDisplay');
+                if (!displayEl) return;
+                
+                if (!this.studentState) {
+                    // 【新增】如果没有当前状态，显示学习历程概览
+                    if (this.learningJourney.length > 0) {
+                        let html = `
+                            <div style="margin-bottom: 10px; color: #4caf50; font-weight: bold;">
+                                📚 已完成交互节点：${this.learningJourney.length} 个
+                            </div>
+                        `;
+                        this.learningJourney.forEach((record, index) => {
+                            html += `
+                                <div style="margin-bottom: 8px; padding: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; font-size: 11px;">
+                                    <div style="color: #00bcd4; margin-bottom: 4px;">节点 ${index + 1}: ${record.interaction_id}</div>
+                                    <div>掌握概念: ${record.mentioned_concepts.join('、') || '无'}</div>
+                                    <div>理解水平: ${this.getUnderstandingLevelText(record.understanding_level)}</div>
+                                </div>
+                            `;
+                        });
+                        displayEl.innerHTML = html;
+                    } else {
+                        displayEl.innerHTML = '<div style="color: #888;">暂无交互节点激活</div>';
+                    }
+                    return;
+                }
+                
+                const state = this.studentState;
+                let html = `
+                    <div style="margin-bottom: 8px;">
+                        <span style="color: #4caf50;">📌 当前问题：</span>
+                        <span style="color: #fff;">${state.current_question.substring(0, 30)}...</span>
+                    </div>
+                    <div style="margin-bottom: 8px;">
+                        <span style="color: #4caf50;">✅ 已掌握概念：</span>
+                        <span style="color: #fff;">${state.mentioned_concepts.length > 0 ? state.mentioned_concepts.join('、') : '无'}</span>
+                    </div>
+                    <div style="margin-bottom: 8px;">
+                        <span style="color: #4caf50;">🎯 待引导概念：</span>
+                        <span style="color: #ff9800;">${state.missing_concepts.length > 0 ? state.missing_concepts.join('、') : '无'}</span>
+                    </div>
+                `;
+                
+                if (state.misconceptions.length > 0) {
+                    html += `
+                        <div style="margin-bottom: 8px;">
+                            <span style="color: #f44336;">⚠️ 认知偏差：</span>
+                            <span style="color: #ffeb3b;">${state.misconceptions.join('、')}</span>
+                        </div>
+                    `;
+                }
+                
+                html += `
+                    <div style="margin-bottom: 8px;">
+                        <span style="color: #4caf50;">📊 理解水平：</span>
+                        <span style="color: #00bcd4;">${this.getUnderstandingLevelText(state.understanding_level)}</span>
+                    </div>
+                    <div>
+                        <span style="color: #4caf50;">💬 对话轮次：</span>
+                        <span style="color: #fff;">第${state.turn_count}轮</span>
+                    </div>
+                `;
+                
+                displayEl.innerHTML = html;
+            },
+            
+            // 【新增】获取完整学习历程（用于最终评估）
+            getLearningJourney() {
+                return this.learningJourney;
+            },
+            
+            // 【新增】生成学习历程总结文本（发给AI做最终评估）
+            generateJourneySummary() {
+                if (this.learningJourney.length === 0) {
+                    return '学生尚未完成任何交互节点。';
+                }
+                
+                let summary = `【学生学习历程总结】\n`;
+                summary += `共完成 ${this.learningJourney.length} 个交互节点\n\n`;
+                
+                this.learningJourney.forEach((record, index) => {
+                    summary += `--- 节点 ${index + 1}: ${record.interaction_id} ---\n`;
+                    summary += `问题: ${record.current_question}\n`;
+                    summary += `掌握概念: ${record.mentioned_concepts.join('、') || '无'}\n`;
+                    summary += `理解水平: ${this.getUnderstandingLevelText(record.understanding_level)}\n`;
+                    summary += `对话轮次: ${record.turn_count}\n\n`;
+                });
+                
+                summary += `\n【请AI基于以上学习历程进行综合评估】\n`;
+                summary += `请分析学生的整体学习表现，指出优势和需要改进的地方。\n`;
+                
+                return summary;
+            }
+        };
+
+        // ==================== 学习历史管理器 ====================
+        const LearningHistoryManager = {
+            STORAGE_KEY: 'xiaoye_learning_history',
+            
+            getHistory() {
+                try {
+                    const data = localStorage.getItem(this.STORAGE_KEY);
+                    return data ? JSON.parse(data) : [];
+                } catch (e) {
+                    console.error('读取学习历史失败:', e);
+                    return [];
+                }
+            },
+            
+            saveRecord(record) {
+                const history = this.getHistory();
+                record.timestamp = new Date().toISOString();
+                record.id = Date.now();
+                history.push(record);
+                
+                if (history.length > 100) {
+                    history.shift();
+                }
+                
+                localStorage.setItem(this.STORAGE_KEY, JSON.stringify(history));
+            },
+            
+            getNodeStats(nodeId) {
+                const history = this.getHistory();
+                const records = history.filter(r => r.nodeId === nodeId);
+                
+                if (records.length === 0) return null;
+                
+                const scores = records.map(r => r.totalScore || 0);
+                const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
+                const improvement = scores.length > 1 ? 
+                    ((scores[scores.length - 1] - scores[0]) / scores[0] * 100).toFixed(1) : 0;
+                
+                return {
+                    attemptCount: records.length,
+                    averageScore: avgScore.toFixed(1),
+                    latestScore: scores[scores.length - 1],
+                    improvement: improvement + '%',
+                    trend: improvement > 0 ? 'up' : improvement < 0 ? 'down' : 'stable'
+                };
+            },
+            
+            getOverallProgress() {
+                const history = this.getHistory();
+                if (history.length === 0) return null;
+                
+                const nodes = {};
+                history.forEach(record => {
+                    if (!nodes[record.nodeId]) {
+                        nodes[record.nodeId] = [];
+                    }
+                    nodes[record.nodeId].push(record.totalScore || 0);
+                });
+                
+                const progress = {};
+                Object.keys(nodes).forEach(nodeId => {
+                    const scores = nodes[nodeId];
+                    progress[nodeId] = {
+                        bestScore: Math.max(...scores),
+                        avgScore: (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1),
+                        attempts: scores.length
+                    };
+                });
+                
+                return progress;
+            }
+        };
+
+        // ==================== AI提示词动态生成器 ====================
+        const PromptBuilder = {
+            // 替换模板中的占位符
+            replaceTemplate(template, data) {
+                return template.replace(/\{\{(\w+)\}\}/g, (match, key) => {
+                    return data[key] !== undefined ? data[key] : match;
+                });
+            },
+
+            // 生成System Prompt
+            generateSystemPrompt() {
+                return SYSTEM_CONFIG.AI_PROMPT_TEMPLATES.system_template;
+            },
+
+            // 生成User Prompt（动态）
+            generateUserPrompt(studentAnswer, interaction) {
+                const templates = SYSTEM_CONFIG.AI_PROMPT_TEMPLATES;
+                
+                // 准备关键概念列表
+                const keyConcepts = interaction.expected_keywords.map(kw => kw.word).join('、');
+                
+                // 问题类型映射
+                const questionTypeMap = {
+                    'question': '引入 - 激活已有经验',
+                    'analysis': '分析 - 解释原因或机制',
+                    'reflection': '反思 - 发现问题或修正理解',
+                    'application': '应用 - 迁移到新情境',
+                    'summary': '总结 - 提炼关键概念'
+                };
+                const questionType = questionTypeMap[interaction.type] || '互动问答';
+
+                // 填充数据
+                const promptData = {
+                    question: interaction.prompt_text,
+                    standard_answer: interaction.standard_answer,
+                    key_concepts: keyConcepts,
+                    question_type: questionType,
+                    student_answer: studentAnswer
+                };
+
+                return this.replaceTemplate(templates.user_template, promptData);
+            },
+
+            // 获取交互类型中文
+            getInteractionTypeText(type) {
+                const types = {
+                    question: '引入提问',
+                    analysis: '分析讨论',
+                    reflection: '反思总结',
+                    application: '应用拓展',
+                    summary: '综合总结'
+                };
+                return types[type] || '互动问答';
+            },
+
+            // 获取难度等级中文
+            getDifficultyText(difficulty) {
+                const difficulties = {
+                    easy: '简单（基础概念）',
+                    medium: '中等（理解应用）',
+                    hard: '困难（综合分析）'
+                };
+                return difficulties[difficulty] || '中等';
+            },
+
+            // 构建完整的API消息数组
+            buildMessages(studentAnswer, interaction) {
+                return [
+                    {
+                        role: 'system',
+                        content: this.generateSystemPrompt()
+                    },
+                    {
+                        role: 'user',
+                        content: this.generateUserPrompt(studentAnswer, interaction)
+                    }
+                ];
+            }
+        };
+
+        // ==================== 智能分析引擎 ====================
+        const AIAnalysisEngine = {
+            // 多维度评估学生答案
+            evaluateAnswer(studentAnswer, interaction) {
+                const expectedKeywords = interaction.expected_keywords || [];
+                
+                // 1. 准确性评分（基于关键词匹配和权重）
+                const accuracyScore = this.calculateAccuracy(studentAnswer, expectedKeywords);
+                
+                // 2. 完整性评分（覆盖的知识点比例）
+                const completenessScore = this.calculateCompleteness(studentAnswer, expectedKeywords);
+                
+                // 3. 逻辑性评分（答案结构和长度）
+                const logicScore = this.calculateLogic(studentAnswer, expectedKeywords);
+                
+                // 4. 表达清晰度（句子流畅度）
+                const expressionScore = this.calculateExpression(studentAnswer);
+                
+                // 加权总分
+                const weights = SYSTEM_CONFIG.EVALUATION_WEIGHTS;
+                const totalScore = (
+                    accuracyScore * weights.accuracy +
+                    completenessScore * weights.completeness +
+                    logicScore * weights.logic +
+                    expressionScore * weights.expression
+                );
+                
+                return {
+                    accuracy: accuracyScore,
+                    completeness: completenessScore,
+                    logic: logicScore,
+                    expression: expressionScore,
+                    totalScore: totalScore
+                };
+            },
+            
+            // 计算准确性（考虑关键词权重）
+            calculateAccuracy(answer, keywords) {
+                let score = 0;
+                let totalWeight = 0;
+                
+                keywords.forEach(kw => {
+                    totalWeight += kw.weight;
+                    if (answer.includes(kw.word)) {
+                        score += kw.weight;
+                    }
+                });
+                
+                return totalWeight > 0 ? (score / totalWeight) * 100 : 0;
+            },
+            
+            // 计算完整性（覆盖的核心概念）
+            calculateCompleteness(answer, keywords) {
+                const coreConcepts = keywords.filter(kw => kw.category === 'core' || kw.category === 'essential');
+                if (coreConcepts.length === 0) return 50;
+                
+                const matchedCount = coreConcepts.filter(kw => answer.includes(kw.word)).length;
+                return (matchedCount / coreConcepts.length) * 100;
+            },
+            
+            // 计算逻辑性（基于答案长度、标点、连接词）
+            calculateLogic(answer, keywords) {
+                let score = 50; // 基础分
+                
+                // 答案长度评分
+                if (answer.length > 50) score += 15;
+                else if (answer.length > 30) score += 10;
+                else if (answer.length > 15) score += 5;
+                
+                // 包含标点符号（表示有句子结构）
+                const punctuationCount = (answer.match(/[，。！？、；：]/g) || []).length;
+                if (punctuationCount >= 2) score += 15;
+                else if (punctuationCount >= 1) score += 10;
+                else score += 5;
+                
+                // 包含逻辑连接词
+                const connectors = ['因为', '所以', '但是', '而且', '首先', '然后', '因此', '由于', '如果', '那么'];
+                const hasConnector = connectors.some(conn => answer.includes(conn));
+                if (hasConnector) score += 20;
+                
+                return Math.min(score, 100);
+            },
+            
+            // 计算表达清晰度
+            calculateExpression(answer) {
+                let score = 60; // 基础分
+                
+                // 过长或过短都扣分
+                if (answer.length < 5) score -= 30;
+                else if (answer.length > 200) score -= 10;
+                
+                // 重复词语检测
+                const words = answer.split(/\s+/);
+                const uniqueWords = new Set(words);
+                const repetitionRate = 1 - (uniqueWords.size / words.length);
+                if (repetitionRate > 0.5) score -= 20;
+                else if (repetitionRate > 0.3) score -= 10;
+                
+                // 包含专业术语加分
+                const technicalTerms = ['光合作用', '叶绿体', '二氧化碳', '有机物', '能量转化', '淀粉'];
+                const hasTechnicalTerm = technicalTerms.some(term => answer.includes(term));
+                if (hasTechnicalTerm) score += 15;
+                
+                return Math.max(Math.min(score, 100), 0);
+            },
+            
+            // 确定理解水平等级
+            determineLevel(totalScore, difficulty) {
+                // 根据难度调整阈值
+                const thresholds = {
+                    easy: { excellent: 85, good: 70, partial: 50 },
+                    medium: { excellent: 80, good: 65, partial: 45 },
+                    hard: { excellent: 75, good: 60, partial: 40 }
+                };
+                
+                const t = thresholds[difficulty] || thresholds.medium;
+                
+                if (totalScore >= t.excellent) return { level: 'excellent', text: '优秀', color: 'level-good' };
+                if (totalScore >= t.good) return { level: 'good', text: '良好', color: 'level-good' };
+                if (totalScore >= t.partial) return { level: 'partial', text: '部分理解', color: 'level-partial' };
+                return { level: 'wrong', text: '需要加强', color: 'level-wrong' };
+            },
+            
+            // 生成个性化反馈
+            generateFeedback(evaluation, studentAnswer, interaction) {
+                const levelInfo = this.determineLevel(evaluation.totalScore, interaction.difficulty);
+                const missingKeywords = interaction.expected_keywords.filter(kw => !studentAnswer.includes(kw.word));
+                const foundKeywords = interaction.expected_keywords.filter(kw => studentAnswer.includes(kw.word));
+                
+                let feedback = '';
+                
+                // 根据水平生成不同反馈
+                if (levelInfo.level === 'excellent' || levelInfo.level === 'good') {
+                    feedback = `太棒了！你的回答非常${evaluation.expression > 80 ? '清晰流畅' : '准确'}。`;
+                    feedback += `你正确提到了${foundKeywords.map(k => k.word).join('、')}等关键概念。`;
+                    if (missingKeywords.length > 0) {
+                        feedback += `如果能补充说明${missingKeywords.slice(0, 2).map(k => k.word).join('、')}会更好哦！`;
+                    }
+                } else if (levelInfo.level === 'partial') {
+                    feedback = `你已经掌握了一部分知识，提到了${foundKeywords.map(k => k.word).join('、')}。`;
+                    feedback += `但是还缺少${missingKeywords.slice(0, 3).map(k => k.word).join('、')}这些重要概念。`;
+                    feedback += `建议重新观看视频相关部分，特别关注${missingKeywords[0]?.word || '核心概念'}。`;
+                } else {
+                    feedback = `没关系，让我们一步步来理解。`;
+                    feedback += `这个问题的关键是理解${interaction.expected_keywords[0]?.word || '基本概念'}。`;
+                    feedback += `提示：${this.generateHint(interaction)}`;
+                }
+                
+                return {
+                    level: levelInfo.level,
+                    levelText: levelInfo.text,
+                    levelColor: levelInfo.color,
+                    evaluation: evaluation,
+                    missingElements: missingKeywords.map(k => k.word),
+                    foundElements: foundKeywords.map(k => k.word),
+                    misconception: this.detectMisconception(studentAnswer, interaction),
+                    guidance: feedback,
+                    suggestion: this.generateSuggestion(evaluation, missingKeywords, interaction)
+                };
+            },
+            
+            // 检测认知误区
+            detectMisconception(answer, interaction) {
+                const commonMisconceptions = [
+                    { pattern: /植物.*吃.*土/g, msg: '植物不是"吃"土壤，而是从土壤中吸收养分' },
+                    { pattern: /晚上.*光合作用/g, msg: '光合作用只在有光时进行，晚上进行的是呼吸作用' },
+                    { pattern: /氧气.*原料/g, msg: '氧气是光合作用的产物，不是原料' },
+                    { pattern: /不需要.*水/g, msg: '水是光合作用的必需原料之一' }
+                ];
+                
+                for (const mc of commonMisconceptions) {
+                    if (mc.pattern.test(answer)) {
+                        return mc.msg;
+                    }
+                }
+                
+                return answer.length < 10 ? '答案过于简短，可能理解不够深入' : '部分理解正确，但需要完善';
+            },
+            
+            // 生成学习建议
+            generateSuggestion(evaluation, missingKeywords, interaction) {
+                const suggestions = [];
+                
+                if (evaluation.accuracy < 50) {
+                    suggestions.push('建议复习基本概念，重点关注关键词的定义');
+                }
+                if (evaluation.completeness < 60) {
+                    suggestions.push(`需要补充了解：${missingKeywords.slice(0, 3).map(k => k.word).join('、')}`);
+                }
+                if (evaluation.logic < 50) {
+                    suggestions.push('尝试用更完整的句子表达，使用"因为...所以..."等连接词');
+                }
+                if (evaluation.expression < 50) {
+                    suggestions.push('注意语言表达的准确性和专业性');
+                }
+                
+                return suggestions.length > 0 ? suggestions : ['继续保持，可以尝试回答更深层次的问题'];
+            },
+            
+            // 生成提示
+            generateHint(interaction) {
+                const hints = {
+                    'plant_basic_needs': '想想植物放在黑暗中没有阳光会怎样？没有水会怎样？',
+                    'analyze_plant_growth': '回忆视频中提到的实验：遮光叶片和曝光叶片的区别是什么？',
+                    'photosynthesis_concept': '光合作用可以理解为植物的"做饭"过程，它需要什么原料？产出什么？',
+                    'real_world_application': '思考温室里哪些条件可以控制？这些条件如何影响植物的光合作用？',
+                    'lesson_summary': '从氧气来源、食物链基础、生态平衡等角度思考光合作用的重要性'
+                };
+                return hints[interaction.prompt_template] || '仔细思考问题的关键点，尝试从不同角度回答';
+            }
+        };
+
+        // ==================== 视频控制模块 ====================
+        const video = document.getElementById('mainVideo');
+        const playBtn = document.getElementById('playBtn');
+        const progressFill = document.getElementById('progressFill');
+        const currentTimeEl = document.getElementById('currentTime');
+        const durationEl = document.getElementById('duration');
+        const progressBar = document.getElementById('progressBar');
+
+        // 禁用空格键控制视频（避免输入时误触）
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                // 如果有未完成的交互，完全禁止空格键
+                if (currentState.currentInteraction && !currentState.hasSubmittedAnswer) {
+                    e.preventDefault();
+                    updateRealtimeHint('请先回答当前问题，然后才能继续播放');
+                    return;
+                }
+                // 如果焦点不在按钮上，阻止默认行为
+                if (e.target.tagName !== 'BUTTON') {
+                    e.preventDefault();
+                }
+            }
+        });
+
+        // 初始化交互节点标记
+        function initNodeMarkers() {
+            SYSTEM_CONFIG.INTERACTION_NODES.forEach(node => {
+                const marker = document.createElement('div');
+                marker.className = 'node-marker';
+                marker.style.left = '0%';
+                marker.title = `交互点：${formatTime(node.timestamp)}`;
+                marker.onclick = () => seekToTime(node.timestamp);
+                progressBar.appendChild(marker);
+            });
+        }
+
+        // 播放/暂停
+        function playPauseVideo() {
+            // 如果有未完成的交互，禁止播放
+            if (currentState.currentInteraction && !currentState.hasSubmittedAnswer) {
+                updateRealtimeHint('请先回答当前问题，然后才能继续播放');
+                return;
+            }
+            
+            if (video.paused) {
+                video.play();
+                playBtn.textContent = '⏸';
+                currentState.isPlaying = true;
+            } else {
+                video.pause();
+                playBtn.textContent = '▶';
+                currentState.isPlaying = false;
+            }
+        }
+
+        // 重新开始
+        function restartVideo() {
+            video.currentTime = 0;
+            playPauseVideo();
+        }
+
+        // 跳转进度
+        function seekVideo(event) {
+            // 如果有未完成的交互，禁止拖动进度条
+            if (currentState.currentInteraction && !currentState.hasSubmittedAnswer) {
+                updateRealtimeHint('请先回答当前问题，提交答案后才能拖动进度条');
+                return;
+            }
+            
+            const rect = progressBar.getBoundingClientRect();
+            const pos = (event.clientX - rect.left) / rect.width;
+            video.currentTime = pos * video.duration;
+        }
+
+        // 跳转到指定时间
+        function seekToTime(seconds) {
+            // 如果有未完成的交互，禁止跳转
+            if (currentState.currentInteraction && !currentState.hasSubmittedAnswer) {
+                updateRealtimeHint('请先回答当前问题，提交答案后才能跳转');
+                return;
+            }
+            
+            video.currentTime = seconds;
+            if (video.paused) {
+                playPauseVideo();
+            }
+        }
+
+        // 切换静音
+        function toggleMute() {
+            video.muted = !video.muted;
+            event.target.textContent = video.muted ? '🔇' : '🔊';
+        }
+
+        // 格式化时间
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // 更新时间显示
+        function updateTimeDisplay() {
+            currentTimeEl.textContent = formatTime(video.currentTime);
+            durationEl.textContent = formatTime(video.duration || 0);
+            progressFill.style.width = `${(video.currentTime / video.duration) * 100}%`;
+            
+            // 更新节点标记位置
+            const markers = document.querySelectorAll('.node-marker');
+            markers.forEach((marker, index) => {
+                const node = SYSTEM_CONFIG.INTERACTION_NODES[index];
+                const pos = (node.timestamp / video.duration) * 100;
+                marker.style.left = `${pos}%`;
+            });
+        }
+
+        // 检查交互节点
+        let triggeredNodes = new Set();
+        
+        function checkInteractionNodes() {
+            const currentTime = video.currentTime;
+            
+            // 如果当前有正在进行的交互或实验，不触发新的交互
+            if (currentState.currentInteraction) {
+                return;
+            }
+            
+            SYSTEM_CONFIG.INTERACTION_NODES.forEach(node => {
+                // 到达交互节点前后 1 秒触发
+                if (Math.abs(currentTime - node.timestamp) < 1 && !triggeredNodes.has(node.id)) {
+                    triggerInteraction(node);
+                    triggeredNodes.add(node.id);
+                }
+            });
+        }
+
+        // ==================== 交互管理模块 ====================
+        function triggerInteraction(node) {
+            currentState.currentInteraction = node;
+            currentState.hasSubmittedAnswer = false;
+            
+            // 【State Memory】初始化学生认知状态（新交互节点开始时）
+            StudentStateManager.initState(node);
+            
+            // 暂停视频（进入交互状态）
+            video.pause();
+            playBtn.textContent = '播放';
+            currentState.isPlaying = false;
+            
+            // 判断是否为实验类型节点
+            if (node.type === 'experiment') {
+                // 触发实验
+                triggerExperiment(node);
+                return;
+            }
+            
+            // 显示AI学习助手框
+            const pipWindow = document.getElementById('pipWindow');
+            pipWindow.classList.add('active');
+            
+            // 显示交互提示
+            const promptEl = document.getElementById('interactionPrompt');
+            const promptText = document.getElementById('promptText');
+            promptText.textContent = node.prompt_text;
+            promptEl.style.display = 'block';
+            promptEl.classList.add('fade-in');
+            
+            // 重置输入框
+            document.getElementById('studentInput').value = '';
+            document.getElementById('studentInput').disabled = false;
+            
+            // 隐藏之前的AI分析结果
+            document.getElementById('aiResult').style.display = 'none';
+            
+            // 移除旧的继续按钮
+            const existingContinueBtn = document.querySelector('button[onclick*="continueLearning"]');
+            if (existingContinueBtn) {
+                existingContinueBtn.remove();
+            }
+            
+            // 清除自动继续定时器
+            if (window.autoContinueTimer) {
+                clearTimeout(window.autoContinueTimer);
+                window.autoContinueTimer = null;
+            }
+            
+            // 更新实时提示
+            updateRealtimeHint('交互进行中，请回答问题...');
+            
+            // 语音播报问题（可选）
+            // speakText(node.prompt_text);
+            
+            // 激活节点标记
+            document.querySelectorAll('.node-marker').forEach((m, i) => {
+                m.classList.toggle('active', SYSTEM_CONFIG.INTERACTION_NODES[i].id === node.id);
+            });
+        }
+
+        // ==================== 学生输入模块 ====================
+        function toggleVoiceInput() {
+            const voiceBtn = document.getElementById('voiceBtn');
+            
+            if (!currentState.voiceRecording) {
+                // 开始录音
+                startVoiceRecognition();
+                voiceBtn.classList.add('recording');
+                voiceBtn.innerHTML = '⏹️'; // 显示停止图标
+                currentState.voiceRecording = true;
+            } else {
+                // 停止录音
+                stopVoiceRecognition();
+                voiceBtn.classList.remove('recording');
+                voiceBtn.innerHTML = '🎤'; // 显示麦克风图标
+                currentState.voiceRecording = false;
+            }
+        }
+
+        // 语音识别（使用 Web Speech API）
+        let recognition = null;
+        let finalTranscript = ''; // 存储最终结果
+        
+        function startVoiceRecognition() {
+            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                recognition = new SpeechRecognition();
+                recognition.lang = 'zh-CN';
+                recognition.continuous = true; // 改为连续识别
+                recognition.interimResults = true;
+                recognition.maxAlternatives = 1;
+                
+                finalTranscript = document.getElementById('studentInput').value; // 保留已有内容
+                
+                recognition.onresult = (event) => {
+                    let interimTranscript = '';
+                    
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        const transcript = event.results[i][0].transcript;
+                        if (event.results[i].isFinal) {
+                            finalTranscript += transcript;
+                        } else {
+                            interimTranscript += transcript;
+                        }
+                    }
+                    
+                    // 显示最终结果 + 临时结果
+                    document.getElementById('studentInput').value = finalTranscript + interimTranscript;
+                    
+                    // 如果有最终结果，更新提示
+                    if (finalTranscript.length > 0) {
+                        updateRealtimeHint(`已识别 ${finalTranscript.length} 个字符...`);
+                    }
+                };
+                
+                recognition.onerror = (event) => {
+                    console.error('语音识别错误:', event.error);
+                    let errorMsg = '语音识别失败';
+                    
+                    switch(event.error) {
+                        case 'no-speech':
+                            errorMsg = '未检测到语音，请重试';
+                            break;
+                        case 'audio-capture':
+                            errorMsg = '无法访问麦克风';
+                            break;
+                        case 'not-allowed':
+                            errorMsg = '请允许麦克风权限';
+                            break;
+                        case 'network':
+                            errorMsg = '网络错误，请检查网络连接';
+                            break;
+                    }
+                    
+                    updateRealtimeHint(errorMsg);
+                    stopVoiceRecognition();
+                };
+                
+                recognition.onend = () => {
+                    // 如果是连续录音模式，不要自动停止
+                    if (currentState.voiceRecording) {
+                        try {
+                            recognition.start(); // 重新开始
+                        } catch (e) {
+                            // 忽略重启错误
+                        }
+                    } else {
+                        stopVoiceRecognition();
+                    }
+                };
+                
+                recognition.start();
+                updateRealtimeHint('🎤 正在听写，请说话...（再次点击按钮停止）');
+            } else {
+                updateRealtimeHint('❌ 您的浏览器不支持语音识别，请使用Chrome浏览器');
+                stopVoiceRecognition();
+            }
+        }
+
+        function stopVoiceRecognition() {
+            if (recognition) {
+                try {
+                    recognition.stop();
+                } catch (e) {
+                    // 忽略停止错误
+                }
+                recognition = null;
+            }
+            const voiceBtn = document.getElementById('voiceBtn');
+            voiceBtn.classList.remove('recording');
+            voiceBtn.innerHTML = '🎤';
+            currentState.voiceRecording = false;
+            
+            // 显示最终结果
+            if (finalTranscript.length > 0) {
+                updateRealtimeHint(`✅ 语音输入完成（${finalTranscript.length} 字符）`);
+                finalTranscript = '';
+            }
+        }
+
+        // 提交到 AI 分析
+        async function submitToAI() {
+            const input = document.getElementById('studentInput');
+            const answer = input.value.trim();
+            
+            if (!answer) {
+                updateRealtimeHint('请先输入你的答案');
+                return;
+            }
+            
+            if (!currentState.currentInteraction) {
+                updateRealtimeHint('当前没有待分析的问题');
+                return;
+            }
+            
+            // 【State Memory】如果还没有初始化状态，则初始化
+            if (!StudentStateManager.getState()) {
+                StudentStateManager.initState(currentState.currentInteraction);
+            }
+            
+            // 显示加载状态
+            updateRealtimeHint('AI 正在分析你的回答...');
+            
+            try {
+                // 调用 AI 分析（这里使用模拟数据，实际应调用 API）
+                const aiResult = await callAIAnalysis(answer, currentState.currentInteraction);
+                
+                // 【State Memory】更新学生认知状态
+                StudentStateManager.updateState(aiResult, answer);
+                
+                // 显示分析结果
+                displayAIResult(aiResult);
+                
+                // 更新学习状态
+                updateLearningStatus(aiResult);
+                
+                // 更新词云
+                updateWordCloud(aiResult.keywords);
+                
+                // 更新实时提示
+                updateRealtimeHint(`分析完成！理解程度：${getLevelText(aiResult.level)}`);
+                
+                // 语音反馈
+                // speakText(aiResult.guidance);
+                
+                currentState.hasSubmittedAnswer = true;
+                
+                // 显示继续按钮
+                showContinueButton(aiResult);
+                
+            } catch (error) {
+                console.error('AI 分析失败:', error);
+                updateRealtimeHint('AI 分析失败，请重试');
+            }
+        }
+
+        // 调用 AI 分析（增强版：支持本地智能分析和云端API）
+        async function callAIAnalysis(answer, interaction) {
+            // 根据配置选择分析模式
+            if (SYSTEM_CONFIG.AI_MODE === 'local') {
+                // 使用本地智能分析引擎
+                await new Promise(resolve => setTimeout(resolve, 800)); // 模拟处理延迟
+                
+                // 多维度评估
+                const evaluation = AIAnalysisEngine.evaluateAnswer(answer, interaction);
+                
+                // 生成个性化反馈
+                const result = AIAnalysisEngine.generateFeedback(evaluation, answer, interaction);
+                
+                // 提取关键词用于词云
+                result.keywords = [...new Set([...result.foundElements, ...extractKeywordsFromAnswer(answer)])];
+                
+                // 保存学习记录
+                LearningHistoryManager.saveRecord({
+                    nodeId: interaction.id,
+                    nodePrompt: interaction.prompt_text,
+                    studentAnswer: answer,
+                    totalScore: evaluation.totalScore,
+                    level: result.level,
+                    accuracy: evaluation.accuracy,
+                    completeness: evaluation.completeness,
+                    logic: evaluation.logic,
+                    expression: evaluation.expression
+                });
+                
+                return result;
+            } else {
+                // 调用云端AI API
+                return await callCloudAI(answer, interaction);
+            }
+        }
+        
+        // 调用云端AI服务
+        async function callCloudAI(answer, interaction) {
+            try {
+                const config = SYSTEM_CONFIG.AI_API_CONFIG[SYSTEM_CONFIG.AI_MODE];
+                if (!config) {
+                    console.warn('未配置AI服务，回退到本地分析');
+                    return await callAIAnalysisLocal(answer, interaction);
+                }
+                
+                // 构建请求
+                const requestBody = buildAIRequest(answer, interaction, SYSTEM_CONFIG.AI_MODE);
+                
+                const response = await fetch(config.url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${config.key}`
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`API请求失败: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                return parseAIResponse(data, interaction);
+                
+            } catch (error) {
+                console.error('云端AI调用失败:', error);
+                updateRealtimeHint('云端AI暂时不可用，使用本地分析');
+                return await callAIAnalysisLocal(answer, interaction);
+            }
+        }
+        
+        // 本地分析回退函数
+        async function callAIAnalysisLocal(answer, interaction) {
+            await new Promise(resolve => setTimeout(resolve, 800));
+            const evaluation = AIAnalysisEngine.evaluateAnswer(answer, interaction);
+            const result = AIAnalysisEngine.generateFeedback(evaluation, answer, interaction);
+            result.keywords = [...new Set([...result.foundElements, ...extractKeywordsFromAnswer(answer)])];
+            
+            LearningHistoryManager.saveRecord({
+                nodeId: interaction.id,
+                studentAnswer: answer,
+                totalScore: evaluation.totalScore,
+                level: result.level
+            });
+            
+            return result;
+        }
+        
+        // 构建AI请求（使用动态提示词生成器）
+        function buildAIRequest(answer, interaction, mode) {
+            const config = SYSTEM_CONFIG.AI_API_CONFIG[mode];
+            
+            // 获取学生认知状态上下文
+            const stateContext = StudentStateManager.buildContextForAI();
+            
+            // 使用PromptBuilder动态生成提示词
+            const messages = PromptBuilder.buildMessages(answer, interaction);
+            
+            // 在system消息中添加学生认知状态上下文
+            if (stateContext && messages.length > 0) {
+                messages[0].content += '\n\n' + stateContext;
+            }
+            
+            // 【调试】记录最后一次AI请求，用于可视化展示
+            lastAIRequest = {
+                mode: mode,
+                messages: messages,
+                stateContext: stateContext,
+                timestamp: new Date().toLocaleTimeString()
+            };
+            
+            // 【调试】更新调试器显示
+            updateAIDebuggerDisplay();
+            
+            if (mode === 'openai' || mode === 'deepseek') {
+                return {
+                    model: config.model,
+                    messages: messages,
+                    temperature: 0.7,
+                    stream: false
+                };
+            } else if (mode === 'ernie') {
+                return {
+                    messages: messages
+                };
+            }
+            
+            // 自定义API格式
+            return {
+                system: messages[0].content,
+                user: messages[1].content
+            };
+        }
+        
+        // 解析AI响应
+        function parseAIResponse(data, interaction) {
+            // 尝试从响应中提取JSON
+            let content = data.choices?.[0]?.message?.content || data.result || '';
+            
+            try {
+                // 尝试解析JSON
+                const jsonMatch = content.match(/\{[\s\S]*\}/);
+                if (jsonMatch) {
+                    const result = JSON.parse(jsonMatch[0]);
+                    result.keywords = [...new Set([...(result.foundElements || []), ...extractKeywordsFromAnswer(content)])];
+                    return result;
+                }
+            } catch (e) {
+                console.warn('AI响应解析失败，使用默认格式');
+            }
+            
+            // 回退到基本解析
+            return {
+                level: 'good',
+                levelText: '良好',
+                guidance: content,
+                keywords: extractKeywordsFromAnswer(content)
+            };
+        }
+
+        // 从答案中提取关键词（简单实现）
+        function extractKeywordsFromAnswer(answer) {
+            // 简单的中文分词（实际应使用更好的分词库）
+            const commonWords = ['植物', '生长', '需要', '进行', '产生', '转化', '能量', '过程'];
+            return commonWords.filter(word => answer.includes(word));
+        }
+
+        // 生成引导问题
+        function generateGuidanceQuestion(interaction) {
+            const questions = {
+                'plant_basic_needs': '如果没有阳光，植物会发生什么变化呢？',
+                'analyze_plant_growth': '想想看，二氧化碳在这个过程中起到了什么作用？',
+                'photosynthesis_concept': '光合作用的产物除了有机物，还有什么？'
+            };
+            return questions[interaction.prompt_template] || '你能进一步解释吗？';
+        }
+
+        // ==================== AI 结果展示模块 ====================
+        function displayAIResult(result) {
+            const aiResultEl = document.getElementById('aiResult');
+            const guidanceQuestion = document.getElementById('guidanceQuestion');
+            
+            // 只显示AI的引导反馈（简化版）
+            // AI返回的内容直接在guidance字段中
+            const aiResponse = result.guidance || result.content || result.message || '请再想想...';
+            
+            guidanceQuestion.textContent = aiResponse;
+            guidanceQuestion.style.fontSize = '15px';
+            guidanceQuestion.style.lineHeight = '1.6';
+            guidanceQuestion.style.color = '#333';
+            
+            // 隐藏其他复杂元素
+            const levelIndicator = document.getElementById('levelIndicator');
+            const missingElements = document.getElementById('missingElements');
+            const misconception = document.getElementById('misconception');
+            
+            if (levelIndicator) levelIndicator.parentElement.parentElement.style.display = 'none';
+            if (missingElements) missingElements.parentElement.parentElement.style.display = 'none';
+            if (misconception) misconception.parentElement.parentElement.style.display = 'none';
+            
+            // 移除多维度评分和学习建议
+            const oldScores = document.querySelector('.multi-dimension-scores');
+            if (oldScores) oldScores.remove();
+            const oldSuggestions = document.querySelector('.learning-suggestions');
+            if (oldSuggestions) oldSuggestions.remove();
+            
+            // 显示结果区域
+            aiResultEl.style.display = 'block';
+            aiResultEl.classList.add('fade-in');
+        }
+        
+        // 显示多维度评分雷达图数据
+        function displayMultiDimensionScores(evaluation) {
+            // 移除旧的评分条
+            const oldScores = document.querySelector('.multi-dimension-scores');
+            if (oldScores) oldScores.remove();
+            
+            const scoresDiv = document.createElement('div');
+            scoresDiv.className = 'multi-dimension-scores fade-in';
+            scoresDiv.innerHTML = `
+                <h4 style="color: #1a4d0f; font-size: 14px; margin: 15px 0 10px 0;">📊 多维度评估</h4>
+                <div class="score-bar">
+                    <div class="score-label">准确性</div>
+                    <div class="score-track">
+                        <div class="score-fill" style="width: ${evaluation.accuracy}%; background: linear-gradient(90deg, #4caf50, #8bc34a);"></div>
+                    </div>
+                    <div class="score-value">${evaluation.accuracy.toFixed(0)}分</div>
+                </div>
+                <div class="score-bar">
+                    <div class="score-label">完整性</div>
+                    <div class="score-track">
+                        <div class="score-fill" style="width: ${evaluation.completeness}%; background: linear-gradient(90deg, #2196F3, #03A9F4);"></div>
+                    </div>
+                    <div class="score-value">${evaluation.completeness.toFixed(0)}分</div>
+                </div>
+                <div class="score-bar">
+                    <div class="score-label">逻辑性</div>
+                    <div class="score-track">
+                        <div class="score-fill" style="width: ${evaluation.logic}%; background: linear-gradient(90deg, #FF9800, #FFC107);"></div>
+                    </div>
+                    <div class="score-value">${evaluation.logic.toFixed(0)}分</div>
+                </div>
+                <div class="score-bar">
+                    <div class="score-label">表达清晰度</div>
+                    <div class="score-track">
+                        <div class="score-fill" style="width: ${evaluation.expression}%; background: linear-gradient(90deg, #9C27B0, #E91E63);"></div>
+                    </div>
+                    <div class="score-value">${evaluation.expression.toFixed(0)}分</div>
+                </div>
+                <div class="score-bar" style="margin-top: 10px; padding-top: 10px; border-top: 2px solid #e0e0e0;">
+                    <div class="score-label" style="font-weight: bold; color: #1a4d0f;">总分</div>
+                    <div class="score-track">
+                        <div class="score-fill" style="width: ${evaluation.totalScore}%; background: linear-gradient(90deg, #667eea, #764ba2);"></div>
+                    </div>
+                    <div class="score-value" style="font-weight: bold; color: #667eea;">${evaluation.totalScore.toFixed(0)}分</div>
+                </div>
+            `;
+            
+            const aiResultEl = document.getElementById('aiResult');
+            aiResultEl.appendChild(scoresDiv);
+        }
+        
+        // 显示学习建议
+        function displaySuggestions(suggestions) {
+            // 移除旧的建议
+            const oldSuggestions = document.querySelector('.learning-suggestions');
+            if (oldSuggestions) oldSuggestions.remove();
+            
+            const suggestionsDiv = document.createElement('div');
+            suggestionsDiv.className = 'learning-suggestions fade-in';
+            suggestionsDiv.innerHTML = `
+                <h4 style="color: #1a4d0f; font-size: 14px; margin: 15px 0 10px 0;">💡 学习建议</h4>
+                <ul style="list-style: none; padding: 0;">
+                    ${suggestions.map(s => `
+                        <li style="padding: 8px 12px; margin-bottom: 6px; background: white; border-radius: 6px; border-left: 3px solid #4caf50; font-size: 13px; color: #333;">
+                            • ${s}
+                        </li>
+                    `).join('')}
+                </ul>
+            `;
+            
+            const aiResultEl = document.getElementById('aiResult');
+            aiResultEl.appendChild(suggestionsDiv);
+        }
+
+        function getLevelText(level) {
+            const texts = {
+                'excellent': '优秀',
+                'good': '良好',
+                'partial': '部分理解',
+                'wrong': '需要加强'
+            };
+            return texts[level] || '未知';
+        }
+
+        // ==================== 学习历史展示模块 ====================
+        function showLearningHistory() {
+            const pipContent = document.querySelector('.pip-content');
+            
+            // 移除旧的历史面板
+            const oldPanel = document.querySelector('.history-panel');
+            if (oldPanel) oldPanel.remove();
+            
+            const history = LearningHistoryManager.getHistory();
+            const progress = LearningHistoryManager.getOverallProgress();
+            
+            const historyPanel = document.createElement('div');
+            historyPanel.className = 'history-panel fade-in';
+            
+            if (history.length === 0) {
+                historyPanel.innerHTML = `
+                    <h4>📊 学习历史</h4>
+                    <p style="text-align: center; color: #999; padding: 20px;">暂无学习记录，开始答题后会自动记录</p>
+                `;
+            } else {
+                const totalAttempts = history.length;
+                const avgScore = (history.reduce((sum, r) => sum + (r.totalScore || 0), 0) / totalAttempts).toFixed(0);
+                const bestScore = Math.max(...history.map(r => r.totalScore || 0)).toFixed(0);
+                
+                historyPanel.innerHTML = `
+                    <h4>📊 学习统计</h4>
+                    <div class="history-stats">
+                        <div class="stat-card">
+                            <div class="stat-value">${totalAttempts}</div>
+                            <div class="stat-label">总答题次数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">${avgScore}</div>
+                            <div class="stat-label">平均分</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value">${bestScore}</div>
+                            <div class="stat-label">最高分</div>
+                        </div>
+                    </div>
+                    
+                    <h4 style="margin-top: 20px;">📝 最近记录</h4>
+                    ${history.slice(-5).reverse().map(record => {
+                        const date = new Date(record.timestamp);
+                        const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${date.getHours()}:${date.getMinutes().toString().padStart(2, '0')}`;
+                        const levelClass = record.level === 'excellent' || record.level === 'good' ? 'level-good' :
+                                         record.level === 'partial' ? 'level-partial' : 'level-wrong';
+                        return `
+                            <div class="history-item">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                                    <span style="font-size: 11px; color: #999;">${timeStr}</span>
+                                    <span class="level-indicator ${levelClass}" style="font-size: 11px; padding: 2px 8px;">
+                                        ${getLevelText(record.level)}
+                                    </span>
+                                </div>
+                                <div style="font-size: 12px; color: #666; margin-bottom: 5px;">
+                                    ${record.nodePrompt?.substring(0, 30) || '未知问题'}...
+                                </div>
+                                <div style="font-size: 12px; color: #333;">
+                                    <strong>得分:</strong> ${record.totalScore?.toFixed(0) || '--'}分
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                    
+                    <button class="voice-btn" style="width: 100%; margin-top: 10px; background: linear-gradient(135deg, #f44336 0%, #d32f2f 100%);" onclick="clearLearningHistory()">
+                        🗑️ 清空历史记录
+                    </button>
+                `;
+            }
+            
+            pipContent.appendChild(historyPanel);
+            
+            // 滚动到底部
+            setTimeout(() => {
+                historyPanel.scrollIntoView({ behavior: 'smooth' });
+            }, 100);
+        }
+        
+        function clearLearningHistory() {
+            if (confirm('确定要清空所有学习记录吗？此操作不可恢复。')) {
+                localStorage.removeItem(LearningHistoryManager.STORAGE_KEY);
+                updateRealtimeHint('学习历史已清空');
+                showLearningHistory();
+            }
+        }
+
+        // ==================== 提示词编辑器模块 ====================
+        let currentPromptTab = 'system';
+        let promptEditorEl = null;
+
+        function showPromptEditor() {
+            // 移除已存在的编辑器
+            if (promptEditorEl) {
+                promptEditorEl.remove();
+            }
+
+            // 创建模态框
+            promptEditorEl = document.createElement('div');
+            promptEditorEl.className = 'prompt-editor-modal fade-in';
+            promptEditorEl.innerHTML = `
+                <div class="prompt-editor-content">
+                    <div class="prompt-editor-header">
+                        <h2>⚙️ AI提示词配置</h2>
+                        <button class="close-btn" onclick="closePromptEditor()">×</button>
+                    </div>
+                    <div class="prompt-editor-body">
+                        <div class="prompt-info">
+                            💡 <strong>提示：</strong>使用 <code>{{variable}}</code> 作为占位符，系统会自动替换为实际内容。
+                            可用变量：{{topic}}, {{interaction_type}}, {{difficulty}}, {{question}}, {{standard_answer}}, {{keywords_info}}, {{student_answer}}
+                        </div>
+                        
+                        <div class="prompt-tabs">
+                            <button class="prompt-tab ${currentPromptTab === 'system' ? 'active' : ''}" onclick="switchPromptTab('system')">
+                                System Prompt
+                            </button>
+                            <button class="prompt-tab ${currentPromptTab === 'user' ? 'active' : ''}" onclick="switchPromptTab('user')">
+                                User Prompt 模板
+                            </button>
+                        </div>
+
+                        <textarea id="promptTextarea" class="prompt-textarea" placeholder="在此编辑提示词...">${getCurrentPromptTemplate()}</textarea>
+
+                        <div class="prompt-actions">
+                            <button class="prompt-action-btn save-btn" onclick="savePromptTemplate()">💾 保存修改</button>
+                            <button class="prompt-action-btn preview-btn" onclick="previewPromptWithSample()">👁️ 预览效果</button>
+                            <button class="prompt-action-btn reset-btn" onclick="resetPromptTemplate()">🔄 恢复默认</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            document.body.appendChild(promptEditorEl);
+
+            // 点击背景关闭
+            promptEditorEl.onclick = (e) => {
+                if (e.target === promptEditorEl) {
+                    closePromptEditor();
+                }
+            };
+        }
+
+        function closePromptEditor() {
+            if (promptEditorEl) {
+                promptEditorEl.remove();
+                promptEditorEl = null;
+            }
+        }
+
+        function switchPromptTab(tab) {
+            currentPromptTab = tab;
+            const textarea = document.getElementById('promptTextarea');
+            if (textarea) {
+                textarea.value = getCurrentPromptTemplate();
+            }
+            
+            // 更新tab样式
+            document.querySelectorAll('.prompt-tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        function getCurrentPromptTemplate() {
+            const templates = SYSTEM_CONFIG.AI_PROMPT_TEMPLATES;
+            return currentPromptTab === 'system' ? templates.system_template : templates.user_template;
+        }
+
+        function savePromptTemplate() {
+            const textarea = document.getElementById('promptTextarea');
+            if (!textarea) return;
+
+            const newTemplate = textarea.value;
+            const templates = SYSTEM_CONFIG.AI_PROMPT_TEMPLATES;
+            
+            if (currentPromptTab === 'system') {
+                templates.system_template = newTemplate;
+            } else {
+                templates.user_template = newTemplate;
+            }
+
+            // 保存到localStorage
+            localStorage.setItem('xiaoye_prompt_templates', JSON.stringify(templates));
+            
+            alert('✅ 提示词模板已保存！');
+            updateRealtimeHint('提示词配置已更新');
+        }
+
+        function resetPromptTemplate() {
+            if (!confirm('确定要恢复默认提示词模板吗？您的自定义修改将丢失。')) {
+                return;
+            }
+
+            // 从localStorage清除自定义模板
+            localStorage.removeItem('xiaoye_prompt_templates');
+            
+            // 重新加载默认模板（需要刷新页面）
+            alert('已恢复默认模板，请刷新页面以应用更改。');
+        }
+
+        function previewPromptWithSample() {
+            // 创建示例交互节点
+            const sampleInteraction = {
+                type: 'question',
+                difficulty: 'easy',
+                prompt_text: '植物生长需要哪些条件？',
+                standard_answer: '植物生长需要阳光、水、空气、土壤和养分。',
+                expected_keywords: [
+                    { word: '阳光', weight: 0.25, category: 'essential' },
+                    { word: '水', weight: 0.25, category: 'essential' }
+                ]
+            };
+
+            const sampleAnswer = '植物生长需要阳光和水，还有土壤提供养分。';
+
+            // 生成提示词
+            const systemPrompt = PromptBuilder.generateSystemPrompt();
+            const userPrompt = PromptBuilder.generateUserPrompt(sampleAnswer, sampleInteraction);
+
+            // 显示预览
+            const previewWindow = window.open('', '_blank', 'width=800,height=600');
+            previewWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <meta charset="UTF-8">
+                    <title>提示词预览</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; padding: 20px; line-height: 1.6; }
+                        .section { margin-bottom: 30px; }
+                        h2 { color: #667eea; border-bottom: 2px solid #667eea; padding-bottom: 10px; }
+                        pre { background: #f5f5f5; padding: 15px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; }
+                        .info { background: #e3f2fd; padding: 10px; border-radius: 4px; margin-bottom: 20px; }
+                    </style>
+                </head>
+                <body>
+                    <h1>🤖 AI提示词预览</h1>
+                    <div class="info">
+                        <strong>示例场景：</strong><br>
+                        学生回答："${sampleAnswer}"
+                    </div>
+                    <div class="section">
+                        <h2>System Prompt</h2>
+                        <pre>${escapeHtml(systemPrompt)}</pre>
+                    </div>
+                    <div class="section">
+                        <h2>User Prompt（动态生成）</h2>
+                        <pre>${escapeHtml(userPrompt)}</pre>
+                    </div>
+                </body>
+                </html>
+            `);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 页面加载时恢复保存的提示词模板
+        function loadSavedPromptTemplates() {
+            try {
+                const saved = localStorage.getItem('xiaoye_prompt_templates');
+                if (saved) {
+                    const templates = JSON.parse(saved);
+                    Object.assign(SYSTEM_CONFIG.AI_PROMPT_TEMPLATES, templates);
+                    console.log('已加载保存的提示词模板');
+                }
+            } catch (e) {
+                console.error('加载提示词模板失败:', e);
+            }
+        }
+
+        function updateLearningStatus(result) {
+            const statusEl = document.getElementById('learningStatus');
+            const statusMap = {
+                'excellent': '🌟 表现卓越，完全掌握！',
+                'good': '✅ 掌握良好，继续保持！',
+                'partial': '⚠️ 部分理解，建议复习相关概念',
+                'wrong': '❗ 需要加强学习，请观看补充讲解'
+            };
+            statusEl.textContent = statusMap[result.level] || '分析中...';
+        }
+
+        function updateWordCloud(keywords) {
+            const wordCloudEl = document.getElementById('wordCloud');
+            wordCloudEl.innerHTML = '';
+            
+            keywords.forEach((keyword, index) => {
+                const tag = document.createElement('span');
+                tag.className = 'word-tag';
+                tag.textContent = keyword;
+                tag.style.animationDelay = `${index * 0.1}s`;
+                wordCloudEl.appendChild(tag);
+            });
+        }
+
+        function updateRealtimeHint(text) {
+            const hintEl = document.getElementById('realtimeHint');
+            hintEl.textContent = text;
+        }
+
+        // 显示继续按钮
+        function showContinueButton(result) {
+            const pipContent = document.querySelector('.pip-content');
+            
+            // 先移除旧的继续按钮（通过类名查找）
+            const existingContinueBtn = pipContent.querySelector('.continue-learning-btn');
+            if (existingContinueBtn) {
+                existingContinueBtn.remove();
+            }
+            
+            // 清除旧的自动继续定时器
+            if (window.autoContinueTimer) {
+                clearTimeout(window.autoContinueTimer);
+                window.autoContinueTimer = null;
+            }
+            
+            // 创建新的继续按钮
+            const continueBtn = document.createElement('button');
+            continueBtn.className = 'voice-btn continue-learning-btn';
+            continueBtn.style.cssText = 'width: 100%; margin-top: 10px; background: linear-gradient(135deg, #2196F3 0%, #1976D2 100%);';
+            continueBtn.innerHTML = '➡️ 继续学习';
+            continueBtn.onclick = () => {
+                // 清除自动继续的定时器
+                if (window.autoContinueTimer) {
+                    clearTimeout(window.autoContinueTimer);
+                    window.autoContinueTimer = null;
+                }
+                continueLearning(result);
+            };
+            
+            pipContent.appendChild(continueBtn);
+            
+            // 设置30秒后自动继续
+            window.autoContinueTimer = setTimeout(() => {
+                console.log('30秒已到，自动继续学习');
+                continueLearning(result);
+            }, 30000);
+        }
+
+        // 继续学习
+        function continueLearning(result) {
+            // 清除自动继续的定时器
+            if (window.autoContinueTimer) {
+                clearTimeout(window.autoContinueTimer);
+                window.autoContinueTimer = null;
+            }
+            
+            // 【State Memory】交互节点结束，重置学生认知状态
+            StudentStateManager.resetState();
+            
+            // 隐藏交互提示
+            document.getElementById('interactionPrompt').style.display = 'none';
+            
+            // 隐藏AI学习助手框
+            const pipWindow = document.getElementById('pipWindow');
+            pipWindow.classList.remove('active');
+            
+            // 根据结果决定后续路径
+            if (result.level === 'wrong') {
+                // 播放补充讲解
+                updateRealtimeHint('正在播放补充讲解...');
+                // 这里可以跳转到补充视频片段
+                // speakText('让我为你详细解释一下这个概念。');
+            }
+            
+            // 继续播放视频
+            video.play();
+            playBtn.textContent = '⏸';
+            currentState.isPlaying = true;
+            currentState.currentInteraction = null;
+            
+            // 移除继续按钮
+            const continueBtn = document.querySelector('button[onclick*="continueLearning"]');
+            if (continueBtn) {
+                continueBtn.remove();
+            }
+        }
+
+        // ==================== 语音反馈模块 ====================
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = SYSTEM_CONFIG.TTS_CONFIG.lang;
+                utterance.rate = SYSTEM_CONFIG.TTS_CONFIG.rate;
+                utterance.pitch = SYSTEM_CONFIG.TTS_CONFIG.pitch;
+                speechSynthesis.speak(utterance);
+            }
+        }
+
+        // ==================== PiP 窗口控制 ====================
+        function togglePipMinimize() {
+            const pipWindow = document.getElementById('pipWindow');
+            pipWindow.classList.toggle('minimized');
+        }
+
+        function togglePipFullscreen() {
+            const pipWindow = document.getElementById('pipWindow');
+            if (!document.fullscreenElement) {
+                pipWindow.requestFullscreen().catch(err => {
+                    console.log('全屏失败:', err);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        }
+
+        // ==================== 事件监听 ====================
+        video.addEventListener('timeupdate', updateTimeDisplay);
+        video.addEventListener('timeupdate', checkInteractionNodes);
+        video.addEventListener('loadedmetadata', () => {
+            durationEl.textContent = formatTime(video.duration);
+            initNodeMarkers();
+        });
+        
+        // 防止在交互未完成时播放视频
+        video.addEventListener('play', (e) => {
+            if (currentState.currentInteraction && !currentState.hasSubmittedAnswer) {
+                video.pause();
+                updateRealtimeHint('请先回答当前问题，提交答案后才能继续播放');
+            }
+        });
+
+        // 键盘快捷键
+        document.addEventListener('keydown', (e) => {
+            // Ctrl+Shift+T 显示/隐藏教师面板
+            if (e.ctrlKey && e.shiftKey && e.code === 'KeyT') {
+                e.preventDefault();
+                const teacherPanel = document.getElementById('teacherPanel');
+                teacherPanel.style.display = teacherPanel.style.display === 'none' ? 'block' : 'none';
+                return;
+            }
+            
+            switch(e.code) {
+                case 'Space':
+                    e.preventDefault();
+                    playPauseVideo();
+                    break;
+                case 'KeyM':
+                    toggleMute();
+                    break;
+                case 'Enter':
+                    if (currentState.currentInteraction && !currentState.hasSubmittedAnswer) {
+                        submitToAI();
+                    }
+                    break;
+            }
+        });
+
+        // 页面卸载时清理
+        window.addEventListener('beforeunload', () => {
+            stopVoiceRecognition();
+            if (speechSynthesis.speaking) {
+                speechSynthesis.cancel();
+            }
+        });
+
+        // ==================== 课前准备功能 ====================
+        let uploadedFileContent = ''; // 存储上传的文件内容
+        
+        function showLessonPrep() {
+            document.getElementById('lessonPrepModal').style.display = 'flex';
+            loadSavedLessonPrep();
+            initDragAndDrop(); // 初始化拖放功能
+        }
+
+        function closeLessonPrep() {
+            document.getElementById('lessonPrepModal').style.display = 'none';
+        }
+
+        // 处理文件上传（支持TXT和DOCX）
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const fileName = file.name.toLowerCase();
+            
+            // 判断文件类型
+            if (fileName.endsWith('.docx')) {
+                // 处理DOCX文件
+                handleDocxUpload(file);
+            } else {
+                // 处理TXT/MD文件
+                handleTextUpload(file);
+            }
+        }
+        
+        // 处理TXT文件上传
+        function handleTextUpload(file) {
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const content = e.target.result;
+                    uploadedFileContent = content;
+                    
+                    // 显示文件信息
+                    document.getElementById('uploadedFileName').textContent = `📄 ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+                    document.getElementById('uploadedFileInfo').style.display = 'block';
+                    
+                    // 自动填充到课件内容框
+                    document.getElementById('lessonContent').value = content;
+                    
+                    // 尝试从文件名提取课程主题
+                    const fileName = file.name.replace(/\.[^/.]+$/, '');
+                    if (!document.getElementById('lessonTopic').value || document.getElementById('lessonTopic').value === '光合作用') {
+                        document.getElementById('lessonTopic').value = fileName;
+                    }
+                    
+                    alert(`✅ 文件 "${file.name}" 上传成功！\n内容已加载到课件内容区域。`);
+                } catch (error) {
+                    console.error('文件读取失败:', error);
+                    alert('❌ 文件读取失败，请重试');
+                }
+            };
+            
+            reader.onerror = function() {
+                alert('❌ 文件读取失败');
+            };
+            
+            reader.readAsText(file, 'UTF-8');
+        }
+        
+        // 处理DOCX文件上传
+        function handleDocxUpload(file) {
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const arrayBuffer = e.target.result;
+                    
+                    // 使用mammoth.js解析DOCX
+                    mammoth.extractRawText({ arrayBuffer: arrayBuffer })
+                        .then(function(result) {
+                            const content = result.value;
+                            uploadedFileContent = content;
+                            
+                            // 显示文件信息
+                            document.getElementById('uploadedFileName').textContent = `📄 ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+                            document.getElementById('uploadedFileInfo').style.display = 'block';
+                            
+                            // 自动填充到课件内容框
+                            document.getElementById('lessonContent').value = content;
+                            
+                            // 尝试从文件名提取课程主题
+                            const fileName = file.name.replace(/\.[^/.]+$/, '');
+                            if (!document.getElementById('lessonTopic').value || document.getElementById('lessonTopic').value === '光合作用') {
+                                document.getElementById('lessonTopic').value = fileName;
+                            }
+                            
+                            alert(`✅ DOCX文件 "${file.name}" 上传成功！\n内容已加载到课件内容区域。`);
+                        })
+                        .catch(function(error) {
+                            console.error('DOCX解析失败:', error);
+                            alert('❌ DOCX文件解析失败：' + error.message);
+                        });
+                } catch (error) {
+                    console.error('文件读取失败:', error);
+                    alert('❌ 文件读取失败，请重试');
+                }
+            };
+            
+            reader.onerror = function() {
+                alert('❌ 文件读取失败');
+            };
+            
+            reader.readAsArrayBuffer(file);
+        }
+
+        // 清除上传的文件
+        function clearUploadedFile() {
+            uploadedFileContent = '';
+            document.getElementById('lessonFileUpload').value = '';
+            document.getElementById('uploadedFileInfo').style.display = 'none';
+            document.getElementById('lessonContent').value = '';
+        }
+
+        // 拖放上传支持
+        function initDragAndDrop() {
+            const dropZone = document.querySelector('#lessonPrepModal div[style*="dashed"]');
+            if (!dropZone) return;
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => {
+                    dropZone.style.background = '#e3f2fd';
+                    dropZone.style.borderColor = '#2196F3';
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => {
+                    dropZone.style.background = '#f9f9f9';
+                    dropZone.style.borderColor = '#ccc';
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer.files;
+                if (files.length > 0) {
+                    const fileInput = document.getElementById('lessonFileUpload');
+                    fileInput.files = files;
+                    handleFileUpload({ target: fileInput });
+                }
+            }, false);
+        }
+
+        function saveLessonPrep() {
+            const topic = document.getElementById('lessonTopic').value.trim();
+            const knowledgePoints = document.getElementById('lessonKnowledgePoints').value.trim();
+            const content = document.getElementById('lessonContent').value.trim();
+            const keywords = document.getElementById('lessonKeywords').value.trim();
+
+            if (!topic) {
+                alert('请输入课程主题');
+                return;
+            }
+
+            // 保存到localStorage
+            const lessonData = {
+                topic,
+                knowledgePoints,
+                content,
+                keywords,
+                hasUploadedFile: uploadedFileContent !== '',
+                savedAt: new Date().toISOString()
+            };
+
+            localStorage.setItem('xiaoye_lesson_prep', JSON.stringify(lessonData));
+
+            // 更新系统配置中的课程主题
+            SYSTEM_CONFIG.CURRENT_LESSON = lessonData;
+
+            alert('✅ 课前准备已保存！AI将根据这些内容分析学生回答。');
+            closeLessonPrep();
+        }
+
+        function resetLessonPrep() {
+            if (confirm('确定要重置为默认设置吗？')) {
+                document.getElementById('lessonTopic').value = '光合作用';
+                document.getElementById('lessonKnowledgePoints').value = '';
+                document.getElementById('lessonContent').value = '';
+                document.getElementById('lessonKeywords').value = '阳光,水,空气,二氧化碳,氧气,有机物,叶绿体,光合作用,能量转化';
+                clearUploadedFile();
+            }
+        }
+
+        function previewLessonPrep() {
+            const topic = document.getElementById('lessonTopic').value || '未设置';
+            const knowledgePoints = document.getElementById('lessonKnowledgePoints').value || '未设置';
+            const keywords = document.getElementById('lessonKeywords').value || '未设置';
+            const contentLength = document.getElementById('lessonContent').value.length;
+
+            alert(`📚 课程预览\n\n主题：${topic}\n\n知识点：\n${knowledgePoints}\n\n关键词：${keywords}\n\n课件内容长度：${contentLength} 字符`);
+        }
+
+        function loadSavedLessonPrep() {
+            try {
+                // 首先尝试加载本地指定文件
+                loadLocalLessonFile();
+                
+                // 然后尝试加载保存的设置
+                const data = localStorage.getItem('xiaoye_lesson_prep');
+                if (data) {
+                    const lessonData = JSON.parse(data);
+                    document.getElementById('lessonTopic').value = lessonData.topic || '光合作用';
+                    document.getElementById('lessonKnowledgePoints').value = lessonData.knowledgePoints || '';
+                    // 如果没有本地文件，才使用保存的内容
+                    if (!window.localFileLoaded) {
+                        document.getElementById('lessonContent').value = lessonData.content || '';
+                    }
+                    document.getElementById('lessonKeywords').value = lessonData.keywords || '阳光,水,空气,二氧化碳,氧气,有机物,叶绿体,光合作用,能量转化';
+                    
+                    // 如果有上传的文件内容
+                    if (lessonData.hasUploadedFile && lessonData.content && !window.localFileLoaded) {
+                        uploadedFileContent = lessonData.content;
+                        document.getElementById('uploadedFileName').textContent = `📄 已加载（上次上传）`;
+                        document.getElementById('uploadedFileInfo').style.display = 'block';
+                    }
+                    
+                    // 加载到系统配置
+                    SYSTEM_CONFIG.CURRENT_LESSON = lessonData;
+                    console.log('已加载保存的课前准备:', lessonData.topic);
+                }
+            } catch (e) {
+                console.error('加载课前准备失败:', e);
+            }
+        }
+        
+        // 加载本地指定文件
+        async function loadLocalLessonFile() {
+            const possibleFiles = [
+                'lesson-content.txt',
+                '课件.txt',
+                '课程内容.txt',
+                '光合作用课件.txt'
+            ];
+            
+            for (const fileName of possibleFiles) {
+                try {
+                    const response = await fetch(fileName);
+                    if (response.ok) {
+                        const content = await response.text();
+                        document.getElementById('lessonContent').value = content;
+                        uploadedFileContent = content;
+                        
+                        // 显示文件信息
+                        document.getElementById('uploadedFileName').textContent = `📄 ${fileName} (自动加载)`;
+                        document.getElementById('uploadedFileInfo').style.display = 'block';
+                        
+                        // 从文件名提取主题
+                        const topic = fileName.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+                        if (!document.getElementById('lessonTopic').value || document.getElementById('lessonTopic').value === '光合作用') {
+                            document.getElementById('lessonTopic').value = topic;
+                        }
+                        
+                        window.localFileLoaded = true;
+                        console.log('✅ 自动加载本地文件:', fileName);
+                        return;
+                    }
+                } catch (e) {
+                    // 文件不存在，继续尝试下一个
+                }
+            }
+            
+            window.localFileLoaded = false;
+            console.log('ℹ️ 未找到本地课件文件');
+        }
+
+        // ==================== 初始化 ====================
+        loadSavedPromptTemplates(); // 加载保存的提示词模板
+        loadSavedLessonPrep(); // 加载保存的课前准备
+        
+        // 自动发送课件给AI学习（延迟2秒，确保页面完全加载）
+        setTimeout(() => {
+            autoSendLessonToAI();
+        }, 2000);
+        
+        console.log('小叶 AI 系统已初始化');
+        console.log('交互节点数量:', SYSTEM_CONFIG.INTERACTION_NODES.length);
+        console.log('AI模式:', SYSTEM_CONFIG.AI_MODE);
+        updateRealtimeHint('系统已就绪，正在加载课程内容...');
+
+        // ==================== 实验模块 ====================
+        
+        // 触发实验
+        function triggerExperiment(node) {
+            if (node.experiment_type === 'geranium1') {
+                const overlay = document.getElementById('geraniumOverlay');
+                overlay.classList.add('active');
+                document.getElementById('geranium1Container').classList.remove('geranium1-hidden');
+                document.getElementById('geranium2Container').classList.add('geranium1-hidden');
+                initGeranium1Experiment();
+            } else if (node.experiment_type === 'geranium2') {
+                const overlay = document.getElementById('geraniumOverlay');
+                overlay.classList.add('active');
+                document.getElementById('geranium1Container').classList.add('geranium1-hidden');
+                document.getElementById('geranium2Container').classList.remove('geranium1-hidden');
+                initGeranium2Experiment();
+            } else if (node.experiment_type === 'elodea') {
+                const overlay = document.getElementById('elodeaOverlay');
+                overlay.classList.add('active');
+                document.getElementById('elodeaContainer').classList.remove('elodea-hidden');
+                initElodeaExperiment();
+            }
+            
+            updateRealtimeHint('实验进行中，请完成实验操作...');
+        }
+
+        // 隐藏所有实验覆盖层
+        function hideAllExperimentOverlays() {
+            const geraniumOverlay = document.getElementById('geraniumOverlay');
+            const elodeaOverlay = document.getElementById('elodeaOverlay');
+            geraniumOverlay.classList.remove('active');
+            elodeaOverlay.classList.remove('active');
+            document.getElementById('geranium1Container').classList.add('geranium1-hidden');
+            document.getElementById('geranium2Container').classList.add('geranium1-hidden');
+            document.getElementById('elodeaContainer').classList.add('elodea-hidden');
+        }
+
+        // 继续视频播放
+        function continueVideoPlayback() {
+            console.log('继续视频播放...');
+            hideAllExperimentOverlays();
+            
+            // 【State Memory】交互节点结束，重置学生认知状态
+            StudentStateManager.resetState();
+            
+            // 不要清除节点标记，让实验只触发一次
+            
+            currentState.currentInteraction = null;
+            currentState.hasSubmittedAnswer = true;
+            
+            // 尝试播放视频
+            video.play().then(() => {
+                playBtn.textContent = '⏸';
+                currentState.isPlaying = true;
+                updateRealtimeHint('视频继续播放...');
+                console.log('视频播放成功');
+            }).catch(err => {
+                console.error('视频播放失败:', err);
+                // 如果自动播放失败，显示提示让用户手动点击播放
+                updateRealtimeHint('请点击播放按钮继续观看视频');
+                playBtn.textContent = '▶';
+                currentState.isPlaying = false;
+            });
+        }
+
+        // ========== 天竺葵1 - 遮光实验 ==========
+        let geranium1State = {
+            phase: 'idle',
+            coveredSide: null,
+            isDragging: false,
+            dragOffset: { x: 0, y: 0 },
+            boxVisible: true,
+            clockAngle: 0,
+            uiFading: false
+        };
+
+        function initGeranium1Experiment() {
+            // 重置状态
+            geranium1State = {
+                phase: 'idle',
+                coveredSide: null,
+                isDragging: false,
+                dragOffset: { x: 0, y: 0 },
+                boxVisible: true,
+                clockAngle: 0,
+                uiFading: false
+            };
+
+            const container = document.getElementById('geranium1Container');
+            const darkOverlay = document.getElementById('geranium1DarkOverlay');
+            const hintBar = document.getElementById('geranium1HintBar');
+            const statusCovered = document.getElementById('geranium1StatusCovered');
+            const statusDone = document.getElementById('geranium1StatusDone');
+            const boxOverlay = document.getElementById('geranium1BoxOverlay');
+            const timelapse = document.getElementById('geranium1Timelapse');
+            const toolbox = document.getElementById('geranium1Toolbox');
+            const dragIcon = document.getElementById('geranium1DragIcon');
+            const draggingGhost = document.getElementById('geranium1DraggingGhost');
+            const minuteHand = document.getElementById('geranium1MinuteHand');
+            const hourHand = document.getElementById('geranium1HourHand');
+
+            const PHASE = { IDLE: 'idle', COVERED: 'covered', TIMELAPSE: 'timelapse', DONE: 'done', FADEOUT: 'fadeout' };
+            const HINTS = {
+                idle: '我们需要为其中一盆植物创造黑暗环境，你可以使用工具箱中的物品完成。',
+                covered: '很好，这盆植物已经处于黑暗环境中。',
+                timelapse: '时间正在流逝...',
+                done: '该植物已完成遮光处理，可进行后续实验。',
+                fadeout: '该植物已完成遮光处理，可进行后续实验。'
+            };
+
+            function getDropSide(x) {
+                return x < window.innerWidth / 2 ? 'left' : 'right';
+            }
+
+            function calculateSnapPosition(side) {
+                return {
+                    x: side === 'left' ? 0 : window.innerWidth / 2,
+                    y: 0
+                };
+            }
+
+            function updateHint(phase) {
+                hintBar.textContent = HINTS[phase];
+            }
+
+            function setDarkOverlayVisible(visible) {
+                if (visible) {
+                    darkOverlay.classList.remove('geranium1-hidden');
+                    darkOverlay.style.left = geranium1State.coveredSide === 'left' ? '0' : '50%';
+                } else {
+                    darkOverlay.classList.add('geranium1-hidden');
+                }
+            }
+
+            function updateBoxOverlay(position, visible) {
+                boxOverlay.style.left = position.x + 'px';
+                boxOverlay.style.top = position.y + 'px';
+                boxOverlay.style.opacity = visible ? '1' : '0';
+            }
+
+            function updateClockHands(angle) {
+                minuteHand.style.transform = `rotate(${angle}deg)`;
+                hourHand.style.transform = `rotate(${angle * 0.08}deg)`;
+            }
+
+            function startTimelapse() {
+                timelapse.classList.remove('geranium1-hidden');
+                geranium1State.clockAngle = 0;
+                updateClockHands(0);
+
+                const startTime = Date.now();
+                const TIMELAPSE_DURATION = 4000;
+
+                function animate() {
+                    const elapsed = Date.now() - startTime;
+                    const progress = Math.min(elapsed / TIMELAPSE_DURATION, 1);
+                    
+                    geranium1State.clockAngle = progress * 720;
+                    updateClockHands(geranium1State.clockAngle);
+
+                    if (progress < 1) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        geranium1State.boxVisible = false;
+                        updateBoxOverlay(calculateSnapPosition(geranium1State.coveredSide), false);
+                        
+                        setTimeout(() => {
+                            timelapse.classList.add('geranium1-hidden');
+                            geranium1State.phase = PHASE.DONE;
+                            updateHint(PHASE.DONE);
+                            showDoneStatus();
+                        }, 400);
+                    }
+                }
+
+                requestAnimationFrame(animate);
+            }
+
+            function showDoneStatus() {
+                statusDone.classList.remove('geranium1-hidden');
+                statusDone.className = 'status-label ' + (geranium1State.coveredSide === 'left' ? 'done-left' : 'done-right');
+
+                // 2秒后自动进入天竺葵2
+                setTimeout(() => {
+                    // 自动切换到天竺葵2
+                    document.getElementById('geranium1Container').classList.add('geranium1-hidden');
+                    document.getElementById('geranium2Container').classList.remove('geranium1-hidden');
+                    initGeranium2Experiment();
+                    updateRealtimeHint('进入叶片脱色实验...');
+                }, 2000);
+            }
+
+            // 拖拽事件 - 先移除旧的事件监听器，再添加新的
+            const newDragIcon = dragIcon.cloneNode(true);
+            dragIcon.parentNode.replaceChild(newDragIcon, dragIcon);
+            
+            newDragIcon.addEventListener('pointerdown', (e) => {
+                if (geranium1State.phase !== PHASE.IDLE) return;
+                e.preventDefault();
+
+                const rect = newDragIcon.getBoundingClientRect();
+                geranium1State.dragOffset = {
+                    x: e.clientX - rect.left,
+                    y: e.clientY - rect.top
+                };
+
+                draggingGhost.style.left = (e.clientX - geranium1State.dragOffset.x) + 'px';
+                draggingGhost.style.top = (e.clientY - geranium1State.dragOffset.y) + 'px';
+                draggingGhost.classList.remove('geranium1-hidden');
+                
+                geranium1State.isDragging = true;
+                newDragIcon.setPointerCapture(e.pointerId);
+            });
+
+            newDragIcon.addEventListener('pointermove', (e) => {
+                if (!geranium1State.isDragging) return;
+                e.preventDefault();
+
+                draggingGhost.style.left = (e.clientX - geranium1State.dragOffset.x) + 'px';
+                draggingGhost.style.top = (e.clientY - geranium1State.dragOffset.y) + 'px';
+            });
+
+            newDragIcon.addEventListener('pointerup', (e) => {
+                if (!geranium1State.isDragging) return;
+                geranium1State.isDragging = false;
+                draggingGhost.classList.add('geranium1-hidden');
+
+                const side = getDropSide(e.clientX);
+                const snapPos = calculateSnapPosition(side);
+
+                geranium1State.coveredSide = side;
+                updateBoxOverlay(snapPos, true);
+                setDarkOverlayVisible(true);
+                geranium1State.phase = PHASE.COVERED;
+                updateHint(PHASE.COVERED);
+
+                statusCovered.classList.remove('geranium1-hidden');
+                statusCovered.style.left = side === 'left' ? '25%' : '75%';
+
+                setTimeout(() => {
+                    statusCovered.classList.add('geranium1-hidden');
+                    geranium1State.phase = PHASE.TIMELAPSE;
+                    updateHint(PHASE.TIMELAPSE);
+                    startTimelapse();
+                }, 1500);
+            });
+
+            updateHint(PHASE.IDLE);
+        }
+
+        // ========== 天竺葵2 - 叶片脱色实验 ==========
+        let geranium2State = {
+            glowTriggered: false,
+            glowDone: false,
+            landedCount: 0,
+            finalPhaseTriggered: false
+        };
+
+        function initGeranium2Experiment() {
+            // 重置状态
+            geranium2State = {
+                glowTriggered: false,
+                glowDone: false,
+                landedCount: 0,
+                finalPhaseTriggered: false
+            };
+
+            const container = document.getElementById('geranium2Container');
+            const bgLayer = document.getElementById('geranium2BgLayer');
+            const leaf1 = document.getElementById('geranium2Leaf1');
+            const leaf2 = document.getElementById('geranium2Leaf2');
+
+            function animateGlow(leaf) {
+                if (!leaf) return;
+                
+                const glowOn = 'drop-shadow(0 0 28px rgba(144,238,144,0.95)) drop-shadow(0 0 60px rgba(144,238,144,0.6)) drop-shadow(0 0 90px rgba(144,238,144,0.3)) drop-shadow(2px 4px 6px rgba(0,0,0,0.3))';
+                const glowOff = 'drop-shadow(0 0 0px rgba(144,238,144,0)) drop-shadow(2px 4px 6px rgba(0,0,0,0.3))';
+                
+                const times = [0, 500, 1000, 1500, 2000, 2500];
+                times.forEach((t, i) => {
+                    setTimeout(() => {
+                        leaf.style.transition = 'filter 0.5s ease-in-out';
+                        leaf.style.filter = i % 2 === 0 ? glowOn : glowOff;
+                    }, t);
+                });
+            }
+
+            function triggerGlow() {
+                if (geranium2State.glowTriggered) return;
+                geranium2State.glowTriggered = true;
+
+                animateGlow(leaf1);
+                animateGlow(leaf2);
+
+                setTimeout(() => {
+                    geranium2State.glowDone = true;
+                }, 3000);
+            }
+
+            function checkBothLanded() {
+                geranium2State.landedCount += 1;
+                if (geranium2State.landedCount < 2 || geranium2State.finalPhaseTriggered) return;
+                geranium2State.finalPhaseTriggered = true;
+
+                setTimeout(() => {
+                    const rect = container.getBoundingClientRect();
+                    const leafW = 280;
+                    const leafH = leaf1.offsetHeight;
+
+                    bgLayer.style.transition = 'filter 1.5s ease-in-out';
+                    bgLayer.style.filter = 'blur(20px)';
+
+                    const leftCenterX = rect.width / 4 - leafW / 2;
+                    const leftCenterY = rect.height / 2 - leafH / 2;
+                    
+                    const rightCenterX = (rect.width * 3) / 4 - leafW / 2;
+                    const rightCenterY = rect.height / 2 - leafH / 2;
+
+                    leaf1.style.transition = 'all 1.2s cubic-bezier(0.25, 0.1, 0.25, 1)';
+                    leaf1.style.left = `${leftCenterX}px`;
+                    leaf1.style.top = `${leftCenterY}px`;
+                    leaf1.style.opacity = '1';
+                    leaf1.style.transform = 'scale(1) rotate(0deg)';
+                    leaf1.style.zIndex = '30';
+
+                    leaf2.style.transition = 'all 1.2s cubic-bezier(0.25, 0.1, 0.25, 1)';
+                    leaf2.style.left = `${rightCenterX}px`;
+                    leaf2.style.top = `${rightCenterY}px`;
+                    leaf2.style.right = 'auto';
+                    leaf2.style.opacity = '1';
+                    leaf2.style.transform = 'scale(1) rotate(0deg)';
+                    leaf2.style.zIndex = '30';
+
+                    // 实验完成后，2秒后自动继续视频
+                    setTimeout(() => {
+                        updateRealtimeHint('实验完成！继续观看视频...');
+                        setTimeout(() => {
+                            continueVideoPlayback();
+                        }, 1500);
+                    }, 2000);
+                }, 2000);
+            }
+
+            function handleLeafClick(e, leafElement, side) {
+                e.stopPropagation();
+
+                if (!geranium2State.glowTriggered) {
+                    triggerGlow();
+                    return;
+                }
+
+                if (!geranium2State.glowDone) return;
+
+                if (leafElement.dataset.clicked === 'true') return;
+
+                leafElement.dataset.clicked = 'true';
+                leafElement.style.cursor = 'default';
+
+                const containerRect = container.getBoundingClientRect();
+                let targetX;
+                const targetY = containerRect.height * 0.65;
+
+                if (side === 'right') {
+                    targetX = containerRect.width - 300;
+                } else {
+                    targetX = containerRect.width / 2 - 300;
+                }
+
+                leafElement.style.transition = 'all 0.8s cubic-bezier(0.25, 0.1, 0.25, 1)';
+                leafElement.style.left = `${targetX}px`;
+                leafElement.style.top = `${targetY}px`;
+                leafElement.style.right = 'auto';
+                leafElement.style.transform = 'scale(1) rotate(5deg)';
+                leafElement.style.zIndex = '15';
+
+                setTimeout(() => {
+                    leafElement.style.transition = 'top 0.5s ease-in, opacity 0.5s ease-in';
+                    leafElement.style.top = `${targetY + 15}px`;
+                    leafElement.style.opacity = '0.9';
+
+                    setTimeout(() => {
+                        checkBothLanded();
+                    }, 550);
+                }, 850);
+            }
+
+            container.addEventListener('click', () => {
+                if (!geranium2State.glowTriggered) {
+                    triggerGlow();
+                }
+            });
+
+            leaf1.addEventListener('click', (e) => {
+                handleLeafClick(e, leaf1, 'left');
+            });
+
+            leaf2.addEventListener('click', (e) => {
+                handleLeafClick(e, leaf2, 'right');
+            });
+        }
+
+        // ========== 金鱼藻实验 ==========
+        function initElodeaExperiment() {
+            const lightOverlay = document.getElementById('elodeaLightOverlay');
+            const lightRays = document.getElementById('elodeaLightRays');
+            const bubbleCanvas = document.getElementById('elodeaBubbleCanvas');
+            const chartCanvas = document.getElementById('elodeaChartCanvas');
+            const rateValueEl = document.getElementById('elodeaRateValue');
+            const lightSlider = document.getElementById('elodeaLightSlider');
+            const sliderLabel = document.getElementById('elodeaSliderLabel');
+
+            const bubbleCtx = bubbleCanvas.getContext('2d');
+            const chartCtx = chartCanvas.getContext('2d');
+
+            let lightIntensity = 0.8;
+            let chartData = [];
+            let bubbleRate = 0;
+            let timeRef = 0;
+            let bubbles = [];
+            let lastBubbleTime = 0;
+            const MAX_DATA_POINTS = 40;
+
+            // 调整画布大小
+            function resizeCanvases() {
+                const container = document.querySelector('.video-container');
+                const rect = container.getBoundingClientRect();
+                
+                bubbleCanvas.width = rect.width;
+                bubbleCanvas.height = rect.height;
+                
+                const chartWrapper = document.querySelector('.elodea-chart-wrapper');
+                if (chartWrapper) {
+                    const chartRect = chartWrapper.getBoundingClientRect();
+                    chartCanvas.width = chartRect.width;
+                    chartCanvas.height = chartRect.height;
+                }
+            }
+
+            // 计算气泡生成速率
+            function calculateRate(intensity) {
+                if (intensity < 0.02) return 0;
+                return Math.min(intensity * 1.2, 1) * 45 + Math.random() * 2;
+            }
+
+            // 更新光照效果
+            function updateLightEffects() {
+                lightOverlay.style.background = `radial-gradient(ellipse 90% 50% at 50% 0%, 
+                    hsla(42, 80%, 75%, ${lightIntensity * 0.2}) 0%, 
+                    transparent 60%)`;
+                
+                lightRays.style.background = `hsla(220, 50%, 4%, ${(1 - lightIntensity) * 0.8})`;
+            }
+
+            // 气泡类
+            class Bubble {
+                constructor(canvasWidth, canvasHeight, intensity) {
+                    this.x = Math.random() * canvasWidth;
+                    this.y = canvasHeight + Math.random() * 20;
+                    this.size = Math.random() * 8 + 3;
+                    this.speedY = Math.random() * 1.5 + 0.5 + intensity * 2;
+                    this.speedX = (Math.random() - 0.5) * 0.5;
+                    this.opacity = Math.random() * 0.4 + 0.2;
+                    this.wobble = Math.random() * Math.PI * 2;
+                    this.wobbleSpeed = Math.random() * 0.05 + 0.02;
+                }
+
+                update() {
+                    this.y -= this.speedY;
+                    this.wobble += this.wobbleSpeed;
+                    this.x += Math.sin(this.wobble) * 0.5 + this.speedX;
+                }
+
+                draw(ctx) {
+                    ctx.save();
+                    ctx.globalAlpha = this.opacity;
+                    
+                    const gradient = ctx.createRadialGradient(
+                        this.x - this.size * 0.3, 
+                        this.y - this.size * 0.3, 
+                        0,
+                        this.x, 
+                        this.y, 
+                        this.size
+                    );
+                    gradient.addColorStop(0, 'rgba(255, 255, 255, 0.8)');
+                    gradient.addColorStop(0.5, 'rgba(200, 230, 255, 0.4)');
+                    gradient.addColorStop(1, 'rgba(150, 200, 255, 0.1)');
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                    ctx.beginPath();
+                    ctx.arc(this.x - this.size * 0.3, this.y - this.size * 0.3, this.size * 0.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.restore();
+                }
+
+                isOffScreen() {
+                    return this.y < -this.size;
+                }
+            }
+
+            // 绘制气泡
+            function drawBubbles(timestamp) {
+                if (!document.getElementById('elodeaContainer').classList.contains('elodea-hidden')) {
+                    bubbleCtx.clearRect(0, 0, bubbleCanvas.width, bubbleCanvas.height);
+                    
+                    const spawnInterval = bubbleRate > 0 ? 1000 / bubbleRate : Infinity;
+                    if (timestamp - lastBubbleTime > spawnInterval && bubbleRate > 0) {
+                        bubbles.push(new Bubble(bubbleCanvas.width, bubbleCanvas.height, lightIntensity));
+                        lastBubbleTime = timestamp;
+                    }
+                    
+                    bubbles = bubbles.filter(bubble => {
+                        bubble.update();
+                        bubble.draw(bubbleCtx);
+                        return !bubble.isOffScreen();
+                    });
+                }
+                
+                requestAnimationFrame(drawBubbles);
+            }
+
+            // 绘制图表
+            function drawChart() {
+                const width = chartCanvas.width;
+                const height = chartCanvas.height;
+                
+                chartCtx.clearRect(0, 0, width, height);
+                
+                if (chartData.length < 2) return;
+                
+                const maxRate = Math.max(...chartData.map(d => d.rate), 50);
+                
+                chartCtx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+                chartCtx.lineWidth = 1;
+                for (let i = 0; i <= 4; i++) {
+                    const y = (height / 4) * i;
+                    chartCtx.beginPath();
+                    chartCtx.moveTo(0, y);
+                    chartCtx.lineTo(width, y);
+                    chartCtx.stroke();
+                }
+                
+                chartCtx.strokeStyle = '#fbbf24';
+                chartCtx.lineWidth = 2;
+                chartCtx.lineJoin = 'round';
+                chartCtx.lineCap = 'round';
+                
+                chartCtx.beginPath();
+                chartData.forEach((point, index) => {
+                    const x = (index / (MAX_DATA_POINTS - 1)) * width;
+                    const y = height - (point.rate / maxRate) * height;
+                    
+                    if (index === 0) {
+                        chartCtx.moveTo(x, y);
+                    } else {
+                        chartCtx.lineTo(x, y);
+                    }
+                });
+                chartCtx.stroke();
+                
+                chartCtx.lineTo(width, height);
+                chartCtx.lineTo(0, height);
+                chartCtx.closePath();
+                
+                const gradient = chartCtx.createLinearGradient(0, 0, 0, height);
+                gradient.addColorStop(0, 'rgba(251, 191, 36, 0.3)');
+                gradient.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                chartCtx.fillStyle = gradient;
+                chartCtx.fill();
+            }
+
+            // 滑块事件处理
+            lightSlider.addEventListener('input', (e) => {
+                lightIntensity = Number(e.target.value) / 100;
+                sliderLabel.textContent = `光照 ${Math.round(lightIntensity * 100)}%`;
+                updateLightEffects();
+                
+                const percentage = lightIntensity * 100;
+                lightSlider.style.background = `linear-gradient(90deg, 
+                    hsl(220, 30%, 15%) 0%, 
+                    hsl(42, 90%, 60%) ${percentage}%, 
+                    hsl(220, 20%, 12%) ${percentage}%)`;
+            });
+
+            // 主循环 - 每秒更新数据
+            const dataInterval = setInterval(() => {
+                if (document.getElementById('elodeaContainer').classList.contains('elodea-hidden')) {
+                    clearInterval(dataInterval);
+                    return;
+                }
+                
+                timeRef++;
+                const rate = calculateRate(lightIntensity);
+                bubbleRate = rate;
+                
+                chartData.push({ 
+                    time: timeRef, 
+                    rate: Math.round(rate * 10) / 10 
+                });
+                
+                if (chartData.length > MAX_DATA_POINTS) {
+                    chartData = chartData.slice(-MAX_DATA_POINTS);
+                }
+                
+                rateValueEl.textContent = bubbleRate.toFixed(1);
+                drawChart();
+                
+                // 实验进行15秒后自动完成
+                if (timeRef >= 15) {
+                    clearInterval(dataInterval);
+                    updateRealtimeHint('实验完成！继续观看视频...');
+                    setTimeout(() => {
+                        continueVideoPlayback();
+                    }, 1500);
+                }
+            }, 1000);
+
+            // 初始化
+            resizeCanvases();
+            updateLightEffects();
+            
+            const percentage = lightIntensity * 100;
+            lightSlider.style.background = `linear-gradient(90deg, 
+                hsl(220, 30%, 15%) 0%, 
+                hsl(42, 90%, 60%) ${percentage}%, 
+                hsl(220, 20%, 12%) ${percentage}%)`;
+            
+            requestAnimationFrame(drawBubbles);
+            drawChart();
+
+            // 窗口大小改变时重新调整
+            window.addEventListener('resize', () => {
+                resizeCanvases();
+                drawChart();
+            });
+        }
+
+        // 显示/隐藏教师面板的函数
+        function toggleTeacherPanel() {
+            const teacherPanel = document.getElementById('teacherPanel');
+            if (teacherPanel) {
+                teacherPanel.style.display = teacherPanel.style.display === 'none' ? 'block' : 'none';
+            }
+        }
+
+        // 【调试】切换AI请求调试器
+        function toggleAIDebugger() {
+            const debuggerEl = document.getElementById('aiRequestDebugger');
+            debuggerEl.style.display = debuggerEl.style.display === 'none' ? 'block' : 'none';
+        }
+
+        // 【调试】复制AI请求内容
+        function copyAIRequest() {
+            const contentEl = document.getElementById('aiRequestContent');
+            const text = contentEl.innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                alert('已复制到剪贴板！');
+            }).catch(err => {
+                console.error('复制失败:', err);
+            });
+        }
+
+        // 【调试】记录最后一次AI请求
+        let lastAIRequest = null;
+
+        // 【调试】更新AI请求调试器显示
+        function updateAIDebuggerDisplay() {
+            const contentEl = document.getElementById('aiRequestContent');
+            if (!contentEl || !lastAIRequest) return;
+            
+            const { mode, messages, stateContext, timestamp } = lastAIRequest;
+            
+            let displayText = `【发送时间】${timestamp}\n`;
+            displayText += `【AI模式】${mode}\n\n`;
+            
+            displayText += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+            displayText += `【System Prompt（系统提示词）】\n`;
+            displayText += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+            displayText += messages[0]?.content || '(无内容)\n\n';
+            
+            if (messages.length > 1) {
+                displayText += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+                displayText += `【User Message（用户消息）】\n`;
+                displayText += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+                displayText += messages[1]?.content || '(无内容)\n\n';
+            }
+            
+            if (stateContext) {
+                displayText += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+                displayText += `【State Memory（学生认知状态）】\n`;
+                displayText += `━━━━━━━━━━━━━━━━━━━━━━━\n`;
+                displayText += stateContext + '\n';
+            }
+            
+            contentEl.textContent = displayText;
+        }
+
+        // ==================== 学习成长画像系统 ====================
+        
+        // 六维评估模型
+        const SIX_DIMENSIONS = [
+            { key: 'observation', name: '观察力', icon: '👁️' },
+            { key: 'logic', name: '逻辑推理', icon: '🧠' },
+            { key: 'questioning', name: '问题意识', icon: '❓' },
+            { key: 'concept', name: '概念完整度', icon: '📚' },
+            { key: 'reflection', name: '反思修正', icon: '🔄' },
+            { key: 'expression', name: '表达清晰度', icon: '💬' }
+        ];
+
+        // 等级映射
+        const LEVEL_MAP = {
+            0: '萌芽中',
+            1: '发展中', 
+            2: '较成熟',
+            3: '突出'
+        };
+
+        // 计算六维评分
+        function calculateSixDimensions() {
+            const journey = StudentStateManager.getLearningJourney();
+            
+            if (journey.length === 0) {
+                return SIX_DIMENSIONS.map(() => 0);
+            }
+
+            const scores = {
+                observation: 0,
+                logic: 0,
+                questioning: 0,
+                concept: 0,
+                reflection: 0,
+                expression: 0
+            };
+
+            let totalConcepts = 0;
+            let masteredConcepts = 0;
+
+            journey.forEach(record => {
+                if (record.mentioned_concepts.length > 0) {
+                    scores.observation += 1;
+                }
+
+                const allConcepts = [...record.mentioned_concepts, ...record.missing_concepts];
+                totalConcepts += allConcepts.length;
+                masteredConcepts += record.mentioned_concepts.length;
+
+                const levelScore = {
+                    'unknown': 0,
+                    'beginner': 1,
+                    'partial': 2,
+                    'proficient': 3
+                }[record.understanding_level] || 0;
+                
+                scores.concept = Math.max(scores.concept, levelScore);
+            });
+
+            scores.concept = totalConcepts > 0 ? Math.round((masteredConcepts / totalConcepts) * 3) : 0;
+
+            const avgTurns = journey.reduce((sum, r) => sum + r.turn_count, 0) / journey.length;
+            scores.logic = Math.min(Math.round(avgTurns / 2), 3);
+            scores.questioning = Math.min(Math.round(journey.length / 2), 3);
+            scores.reflection = Math.min(Math.round(journey.length / 3), 3);
+            scores.expression = Math.min(Math.round(avgTurns / 1.5), 3);
+
+            return [
+                Math.min(scores.observation, 3),
+                Math.min(scores.logic, 3),
+                Math.min(scores.questioning, 3),
+                Math.min(scores.concept, 3),
+                Math.min(scores.reflection, 3),
+                Math.min(scores.expression, 3)
+            ];
+        }
+
+        // 显示成长画像
+        async function showGrowthPortrait() {
+            const modal = document.getElementById('growthPortraitModal');
+            modal.style.display = 'block';
+
+            const journey = StudentStateManager.getLearningJourney();
+            
+            document.getElementById('portraitNodeCount').textContent = journey.length;
+            const totalTurns = journey.reduce((sum, r) => sum + r.turn_count, 0);
+            document.getElementById('portraitTotalTurns').textContent = totalTurns;
+            const totalConcepts = journey.reduce((sum, r) => sum + r.mentioned_concepts.length, 0);
+            document.getElementById('portraitConceptCount').textContent = totalConcepts;
+
+            const scores = calculateSixDimensions();
+
+            renderRadarChart(scores);
+
+            await generateAIEvaluation(journey, scores);
+
+            renderDimensionDetails(scores);
+        }
+
+        // 关闭成长画像
+        function closeGrowthPortrait() {
+            document.getElementById('growthPortraitModal').style.display = 'none';
+        }
+
+        // 渲染雷达图
+        function renderRadarChart(scores) {
+            const chartDom = document.getElementById('radarChart');
+            const myChart = echarts.init(chartDom);
+
+            const option = {
+                tooltip: {
+                    trigger: 'item'
+                },
+                radar: {
+                    indicator: SIX_DIMENSIONS.map(d => ({
+                        name: `${d.icon} ${d.name}`,
+                        max: 3
+                    })),
+                    radius: '65%',
+                    center: ['50%', '50%'],
+                    axisName: {
+                        fontSize: 14,
+                        color: '#333'
+                    },
+                    splitArea: {
+                        areaStyle: {
+                            color: ['#f8f9fa', '#f8f9fa', '#f8f9fa', '#f8f9fa']
+                        }
+                    }
+                },
+                series: [
+                    {
+                        name: '科学思维评估',
+                        type: 'radar',
+                        data: [
+                            {
+                                value: scores,
+                                name: '当前水平',
+                                areaStyle: {
+                                    color: 'rgba(102, 126, 234, 0.3)'
+                                },
+                                lineStyle: {
+                                    color: '#667eea',
+                                    width: 3
+                                },
+                                itemStyle: {
+                                    color: '#667eea'
+                                }
+                            }
+                        ]
+                    }
+                ]
+            };
+
+            myChart.setOption(option);
+
+            window.addEventListener('resize', () => {
+                myChart.resize();
+            });
+        }
+
+        // 生成AI综合评价
+        async function generateAIEvaluation(journey, scores) {
+            const evaluationEl = document.getElementById('aiEvaluationText');
+            evaluationEl.innerHTML = '<div style="color: #999; text-align: center;">🤖 AI正在分析学习历程...</div>';
+
+            const journeySummary = StudentStateManager.generateJourneySummary();
+
+            const scoreText = SIX_DIMENSIONS.map((dim, index) => {
+                return `${dim.name}: ${LEVEL_MAP[scores[index]]}`;
+            }).join('\n');
+
+            const prompt = `
+【任务】请根据以下学生的学习历程和六维评分，生成一段综合性的鼓励评价。
+
+${journeySummary}
+
+【六维评估结果】
+${scoreText}
+
+【要求】
+1. 评价长度控制在150-200字
+2. 语气温暖、鼓励性强
+3. 指出学生的优势和需要继续努力的方面
+4. 不要列出具体分数，用描述性语言
+5. 适合小学生阅读理解
+
+请直接输出评价内容：
+`;
+
+            try {
+                const response = await callAIEvaluation(prompt);
+                evaluationEl.innerHTML = `<div style="line-height: 1.8;">${response}</div>`;
+            } catch (error) {
+                console.error('AI评价生成失败:', error);
+                evaluationEl.innerHTML = generateDefaultEvaluation(journey, scores);
+            }
+        }
+
+        // 调用AI生成评价
+        async function callAIEvaluation(prompt) {
+            const config = SYSTEM_CONFIG.AI_API_CONFIG[SYSTEM_CONFIG.AI_MODE];
+            
+            const messages = [
+                {
+                    role: 'system',
+                    content: '你是一个温暖、善于鼓励的小学科学老师。请根据学生的学习表现生成积极的评价。'
+                },
+                {
+                    role: 'user',
+                    content: prompt
+                }
+            ];
+
+            const requestBody = {
+                model: config.model,
+                messages: messages,
+                temperature: 0.8,
+                max_tokens: 300
+            };
+
+            const response = await fetch(config.endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${config.apiKey}`
+                },
+                body: JSON.stringify(requestBody)
+            });
+
+            const data = await response.json();
+            return data.choices?.[0]?.message?.content || '评价生成失败';
+        }
+
+        // 默认评价模板
+        function generateDefaultEvaluation(journey, scores) {
+            const nodeCount = journey.length;
+            const totalConcepts = journey.reduce((sum, r) => sum + r.mentioned_concepts.length, 0);
+            
+            let evaluation = `🌟 太棒了！你完成了 ${nodeCount} 个学习挑战！\n\n`;
+            
+            if (totalConcepts > 5) {
+                evaluation += `你已经掌握了 ${totalConcepts} 个重要概念，说明你很认真地观察和思考了每个实验现象。\n\n`;
+            } else {
+                evaluation += `在学习过程中，你开始关注一些重要的科学概念，继续保持好奇心！\n\n`;
+            }
+
+            const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
+            if (avgScore >= 2) {
+                evaluation += '你的科学思维能力发展得很好，能够建立因果关系，表达也很清晰。建议下次可以尝试提出更多自己的疑问，这样会让探究更深入哦！加油！🚀';
+            } else {
+                evaluation += '你正在科学探索的道路上稳步前进！建议多注意实验中的细节变化，尝试用自己的话解释看到的现象。相信你会越来越棒的！💪';
+            }
+
+            return `<div style="line-height: 1.8; white-space: pre-wrap;">${evaluation}</div>`;
+        }
+
+        // 渲染各维度详细说明
+        function renderDimensionDetails(scores) {
+            const container = document.getElementById('dimensionDetails');
+            
+            container.innerHTML = SIX_DIMENSIONS.map((dim, index) => {
+                const score = scores[index];
+                const level = LEVEL_MAP[score];
+                const colors = ['#ff9800', '#ffc107', '#8bc34a', '#4caf50'];
+                
+                return `
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 10px; border-left: 4px solid ${colors[score]};">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <span style="font-size: 16px; font-weight: bold; color: #333;">${dim.icon} ${dim.name}</span>
+                            <span style="background: ${colors[score]}; color: white; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: bold;">${level}</span>
+                        </div>
+                        <div style="display: flex; gap: 4px; margin-top: 8px;">
+                            ${[0, 1, 2, 3].map(i => `
+                                <div style="flex: 1; height: 6px; background: ${i <= score ? colors[score] : '#ddd'}; border-radius: 3px;"></div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // 重新生成评价
+        async function regenerateEvaluation() {
+            const journey = StudentStateManager.getLearningJourney();
+            const scores = calculateSixDimensions();
+            await generateAIEvaluation(journey, scores);
+        }
+
+        // 监听视频结束事件
+        function setupVideoEndListener() {
+            video.addEventListener('ended', () => {
+                console.log('[成长画像] 视频播放完成，准备显示学习分析...');
+                setTimeout(() => {
+                    showGrowthPortrait();
+                }, 1000);
+            });
+        }
+
+        // 页面加载完成后设置监听器
+        window.addEventListener('load', () => {
+            setupVideoEndListener();
+        });
+    </script>
+
+    <!-- 教师面板快捷按钮 -->
+    <button onclick="toggleTeacherPanel()" 
+            style="position: fixed; bottom: 20px; right: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 24px; border-radius: 25px; cursor: pointer; font-size: 14px; font-weight: bold; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4); z-index: 999; transition: all 0.3s ease;"
+            onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(102, 126, 234, 0.6)'"
+            onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(102, 126, 234, 0.4)'">
+        👨‍🏫 教师面板
+    </button>
+
+    <!-- 【调试】AI请求内容查看器 -->
+    <div id="aiRequestDebugger" style="display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border: 2px solid #667eea; border-radius: 12px; padding: 20px; max-width: 800px; max-height: 600px; overflow-y: auto; z-index: 10000; box-shadow: 0 10px 40px rgba(0,0,0,0.3);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <h3 style="color: #667eea; margin: 0;">🔍 AI请求内容调试器</h3>
+            <button onclick="document.getElementById('aiRequestDebugger').style.display = 'none'" style="background: #f44336; color: white; border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 16px;">✕</button>
+        </div>
+        <div id="aiRequestContent" style="background: #f5f5f5; padding: 15px; border-radius: 8px; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word; max-height: 500px; overflow-y: auto;">
+            <div style="color: #999;">等待AI请求...</div>
+        </div>
+        <div style="margin-top: 15px; text-align: right;">
+            <button onclick="copyAIRequest()" style="background: #667eea; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px;">📋 复制内容</button>
+        </div>
+    </div>
+    
+    <button onclick="toggleAIDebugger()" 
+            style="position: fixed; bottom: 80px; right: 20px; background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: bold; box-shadow: 0 4px 15px rgba(245, 87, 108, 0.4); z-index: 999; transition: all 0.3s ease;"
+            onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 20px rgba(245, 87, 108, 0.6)'"
+            onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 15px rgba(245, 87, 108, 0.4)'">
+        🔍 查看AI请求
+    </button>
+
+    <!-- 【学习成长画像面板】视频播放完成后显示 -->
+    <div id="growthPortraitModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 10001; overflow-y: auto;">
+        <div style="max-width: 900px; margin: 50px auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
+            <!-- 标题栏 -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+                <h2 style="color: #667eea; margin: 0; font-size: 24px;">🌱 学习成长画像</h2>
+                <button onclick="closeGrowthPortrait()" style="background: #f44336; color: white; border: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 18px;">✕</button>
+            </div>
+            
+            <!-- 学生信息摘要 -->
+            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 12px; margin-bottom: 25px;">
+                <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">📊 学习历程概览</div>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; font-size: 14px;">
+                    <div>
+                        <div style="opacity: 0.8;">完成节点数</div>
+                        <div style="font-size: 28px; font-weight: bold;" id="portraitNodeCount">-</div>
+                    </div>
+                    <div>
+                        <div style="opacity: 0.8;">总对话轮次</div>
+                        <div style="font-size: 28px; font-weight: bold;" id="portraitTotalTurns">-</div>
+                    </div>
+                    <div>
+                        <div style="opacity: 0.8;">掌握概念数</div>
+                        <div style="font-size: 28px; font-weight: bold;" id="portraitConceptCount">-</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 六维雷达图 -->
+            <div style="margin-bottom: 25px;">
+                <h3 style="color: #333; margin-bottom: 15px; font-size: 18px;">🎯 科学思维六维评估</h3>
+                <div id="radarChart" style="width: 100%; height: 400px;"></div>
+            </div>
+            
+            <!-- AI综合评价 -->
+            <div style="margin-bottom: 25px;">
+                <h3 style="color: #333; margin-bottom: 15px; font-size: 18px;">💬 AI综合评价</h3>
+                <div id="aiEvaluationText" style="background: #f5f5f5; padding: 20px; border-radius: 12px; line-height: 1.8; color: #333; min-height: 100px;">
+                    <div style="color: #999; text-align: center;">正在生成评价...</div>
+                </div>
+            </div>
+            
+            <!-- 各维度详细说明 -->
+            <div>
+                <h3 style="color: #333; margin-bottom: 15px; font-size: 18px;">📋 详细分析</h3>
+                <div id="dimensionDetails" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                    <!-- 动态生成 -->
+                </div>
+            </div>
+            
+            <!-- 底部按钮 -->
+            <div style="text-align: center; margin-top: 25px;">
+                <button onclick="regenerateEvaluation()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px 30px; border-radius: 25px; cursor: pointer; font-size: 15px; font-weight: bold; box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);">
+                    🔄 重新生成评价
+                </button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
